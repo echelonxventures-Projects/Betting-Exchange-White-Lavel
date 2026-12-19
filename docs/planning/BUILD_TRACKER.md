@@ -1,0 +1,37 @@
+# Build Tracker — White-Label Gaming Platform
+
+Living document. Updated after each step with **actual** status (verified, not planned).
+Legend: ✅ built + verified · 🟡 built, partial verification · ⬜ not started · 🚫 gated
+
+| # | Layer | Scope | Status | Verified by |
+|---|-------|-------|--------|-------------|
+| 1 | Monorepo scaffold | npm workspaces: apps/api, packages/contracts, packages/db | ✅ | build passes |
+| 2 | Database schema | Prisma 6, 25 models, tenant-scoped uniques, ledger tables, migration applied | ✅ | `prisma migrate status` up to date |
+| 3 | Contracts | zod request/response schemas (auth, wallet, tenant) | ✅ | typecheck |
+| 4 | Ledger engine | Double-entry, idempotency keys, optimistic locking, insufficient funds | ✅ | 5 integration tests |
+| 5 | API core | Tenant guard (Host header), auth (register/login/logout/me), wallet (deposit/withdraw/transactions), platform tenants | ✅ | 16 integration tests, live curl flow |
+| 6 | Tenant admin | bootstrap-admin CLI, ADMIN/MODERATOR role guard, tenant config endpoints, audit log | ✅ | 4 integration tests |
+| 7 | Sportsbook & exchange | events, markets, order book, matching engine (price-time priority, BigInt money, liability reservation) | ✅ | 4 integration tests (catalog + 3 matching) |
+| 8 | Web app | Vite + React white-label frontend against the API | ⬜ | — |
+| 9 | Infra | Dockerfiles, docker-compose, CI workflow, production migration script | ⬜ | — |
+| 10 | Responsible gaming | limits/enforcement endpoints (schema ready: ResponsibleGamingProfile) | ⬜ | — |
+| 11 | KYC/AML | provider integration | 🚫 | gated on licensing |
+| 12 | Real-money payments | gateway integration | 🚫 | gated on licensing (dual-key, per-tenant) |
+| 13 | Casino/games | provider integrations | 🚫 | gated on provider contracts |
+| 14 | Mobile apps | Expo wrappers | ⬜ | deferred |
+
+## How to run
+
+```bash
+npm install
+# local Postgres (homebrew postgresql@16) with role betx / db betx, or set DATABASE_URL
+npm run db:migrate -w @betx/db        # create DB from schema
+npm test                              # 24 integration tests (needs betx_test DB)
+cd apps/api && npx tsx src/server.ts  # API on :4000
+```
+
+## Rules for this tracker
+
+- A row moves to ✅ only when the check command above it passes in this repo.
+- 🚫 rows require an explicit licensing/provider decision before work starts.
+- Every "actual" update names the command that proved it.

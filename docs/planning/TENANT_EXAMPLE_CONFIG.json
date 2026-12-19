@@ -1,0 +1,404 @@
+{
+  "tenantId": "operator_alpha",
+  "brandName": "AlphaBet",
+  "logo": {
+    "light": "https://cdn.alphabet.com/assets/logo-light.svg",
+    "dark": "https://cdn.alphabet.com/assets/logo-dark.svg",
+    "favicon": "https://cdn.alphabet.com/assets/favicon.ico",
+    "appleTouchIcon": "https://cdn.alphabet.com/assets/apple-touch-icon.png",
+    "maskableIcon": "https://cdn.alphabet.com/assets/maskable-icon.png"
+  },
+  "domains": {
+    "primary": "bet.alphabet.com",
+    "aliases": ["alphabet.bet", "m.alphabet.com"],
+    "apiSubdomain": "api.alphabet.com",
+    "cdnSubdomain": "cdn.alphabet.com"
+  },
+  "theme": {
+    "colors": {
+      "primary": "#0088cc",
+      "primaryHover": "#0077b3",
+      "primaryLight": "#e6f2fa",
+      "secondary": "#2c3e50",
+      "secondaryHover": "#1a2a3a",
+      "accent": "#ff6b35",
+      "background": "#0a0f1a",
+      "surface": "#141d2e",
+      "surfaceHover": "#1e2d3f",
+      "border": "#2a3a4f",
+      "textPrimary": "#ffffff",
+      "textSecondary": "#a0b4c9",
+      "textMuted": "#6b7d8f",
+      "success": "#00c853",
+      "warning": "#ffab00",
+      "error": "#ff3d5a",
+      "oddsUp": "#00c853",
+      "oddsDown": "#ff3d5a",
+      "oddsFrozen": "#ffab00"
+    },
+    "spacing": {
+      "base": 4,
+      "scale": [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48]
+    },
+    "borderRadius": {
+      "none": 0,
+      "sm": 4,
+      "md": 8,
+      "lg": 12,
+      "xl": 16,
+      "full": 9999
+    },
+    "typography": {
+      "fontFamilies": {
+        "sans": "Inter, system-ui, -apple-system, sans-serif",
+        "display": "Rammetto One, cursive",
+        "mono": "JetBrains Mono, monospace",
+        "numbers": "Inter, system-ui, sans-serif"
+      },
+      "fontSizes": {
+        "xs": "0.75rem",
+        "sm": "0.875rem",
+        "base": "1rem",
+        "lg": "1.125rem",
+        "xl": "1.25rem",
+        "2xl": "1.5rem",
+        "3xl": "1.875rem",
+        "4xl": "2.25rem",
+        "5xl": "3rem"
+      },
+      "fontWeights": {
+        "normal": 400,
+        "medium": 500,
+        "semibold": 600,
+        "bold": 700,
+        "extrabold": 800
+      },
+      "lineHeights": {
+        "tight": 1.25,
+        "normal": 1.5,
+        "relaxed": 1.75,
+        "loose": 2
+      }
+    },
+    "shadows": {
+      "none": "none",
+      "sm": "0 1px 2px rgba(0,0,0,0.05)",
+      "md": "0 4px 6px rgba(0,0,0,0.1)",
+      "lg": "0 10px 15px rgba(0,0,0,0.1)",
+      "xl": "0 20px 25px rgba(0,0,0,0.15)",
+      "2xl": "0 25px 50px rgba(0,0,0,0.2)",
+      "inner": "inset 0 2px 4px rgba(0,0,0,0.06)"
+    },
+    "transitions": {
+      "fast": "150ms ease",
+      "normal": "250ms ease",
+      "slow": "350ms ease"
+    },
+    "breakpoints": {
+      "sm": "640px",
+      "md": "768px",
+      "lg": "1024px",
+      "xl": "1280px",
+      "2xl": "1536px"
+    },
+    "zIndices": {
+      "hide": -1,
+      "base": 0,
+      "dropdown": 100,
+      "sticky": 200,
+      "modal": 1000,
+      "popover": 1100,
+      "tooltip": 1200,
+      "toast": 1300
+    }
+  },
+  "ui": {
+    "layout": "modern",
+    "navigation": "bottom",
+    "colorScheme": "dark",
+    "rtl": false,
+    "density": "comfortable"
+  },
+  "features": {
+    "sportsbook": true,
+    "exchange": true,
+    "liveCasino": true,
+    "slots": true,
+    "virtualSports": true,
+    "matka": true,
+    "fantasySports": false,
+    "poker": false,
+    "lottery": false,
+    "crashGames": true
+  },
+  "sports": {
+    "enabled": ["cricket", "football", "tennis", "basketball", "kabaddi", "horse_racing", "greyhound"],
+    "defaultOddsFormat": "decimal",
+    "maxPayoutPerBet": 5000000,
+    "maxPayoutPerEvent": 50000000,
+    "minStake": {
+      "cricket": 10,
+      "football": 10,
+      "tennis": 10,
+      "basketball": 10,
+      "kabaddi": 10,
+      "horse_racing": 10,
+      "greyhound": 10
+    },
+    "maxStake": {
+      "cricket": 1000000,
+      "football": 1000000,
+      "tennis": 500000,
+      "basketball": 500000,
+      "kabaddi": 200000,
+      "horse_racing": 200000,
+      "greyhound": 100000
+    },
+    "commissionRate": 0.05,
+    "marketsPerEvent": [
+      { "key": "match_winner", "name": "Match Winner", "type": "STANDARD", "enabled": true },
+      { "key": "match_winner_exchange", "name": "Match Winner (Exchange)", "type": "EXCHANGE", "enabled": true },
+      { "key": "total_runs", "name": "Total Runs", "type": "OVER_UNDER", "enabled": true },
+      { "key": "top_batsman", "name": "Top Batsman", "type": "STANDARD", "enabled": true },
+      { "key": "top_bowler", "name": "Top Bowler", "type": "STANDARD", "enabled": true },
+      { "key": "man_of_match", "name": "Man of Match", "type": "STANDARD", "enabled": true },
+      { "key": "innings_runs", "name": "1st Innings Runs", "type": "OVER_UNDER", "enabled": true },
+      { "key": "fall_of_wicket", "name": "Fall of Wicket", "type": "STANDARD", "enabled": true },
+      { "key": "session_runs", "name": "Session Runs", "type": "OVER_UNDER", "enabled": true },
+      { "key": "correct_score", "name": "Correct Score", "type": "CORRECT_SCORE", "enabled": false }
+    ]
+  },
+  "casino": {
+    "providers": [
+      {
+        "key": "evolution",
+        "name": "Evolution Gaming",
+        "enabled": true,
+        "categories": ["live_roulette", "live_blackjack", "live_baccarat", "live_poker", "live_game_shows"],
+        "config": {
+          "apiKey": "${EVOLUTION_API_KEY}",
+          "apiSecret": "${EVOLUTION_API_SECRET}",
+          "baseUrl": "https://api.evolution.com",
+          "lobbyUrl": "https://lobby.evolution.com",
+          "currency": "INR",
+          "language": "en"
+        }
+      },
+      {
+        "key": "pragmatic",
+        "name": "Pragmatic Play",
+        "enabled": true,
+        "categories": ["slots", "live_roulette", "live_blackjack", "live_baccarat", "live_game_shows"],
+        "config": {
+          "apiKey": "${PRAGMATIC_API_KEY}",
+          "apiSecret": "${PRAGMATIC_API_SECRET}",
+          "baseUrl": "https://api.pragmaticplay.com",
+          "currency": "INR",
+          "language": "en"
+        }
+      },
+      {
+        "key": "playtech",
+        "name": "Playtech",
+        "enabled": true,
+        "categories": ["slots", "live_roulette", "live_blackjack", "live_baccarat", "jackpot_slots"],
+        "config": {
+          "apiKey": "${PLAYTECH_API_KEY}",
+          "apiSecret": "${PLAYTECH_API_SECRET}",
+          "baseUrl": "https://api.playtech.com",
+          "currency": "INR",
+          "language": "en"
+        }
+      }
+    ],
+    "gameCategories": ["live_roulette", "live_blackjack", "live_baccarat", "live_poker", "live_game_shows", "slots", "jackpot_slots", "table_games"],
+    "defaultLobby": "featured",
+    "rtpDisplay": true
+  },
+  "wallet": {
+    "currency": "INR",
+    "supportedCurrencies": ["INR", "USD", "EUR"],
+    "decimals": 2,
+    "minDeposit": 100,
+    "minWithdrawal": 200,
+    "maxWithdrawal": {
+      "daily": 1000000,
+      "monthly": 5000000
+    },
+    "kycRequired": true,
+    "kycProvider": "veriff",
+    "paymentGateways": [
+      {
+        "key": "razorpay",
+        "name": "Razorpay",
+        "enabled": true,
+        "type": "upi",
+        "config": {
+          "keyId": "${RAZORPAY_KEY_ID}",
+          "keySecret": "${RAZORPAY_KEY_SECRET}",
+          "webhookSecret": "${RAZORPAY_WEBHOOK_SECRET}"
+        },
+        "currencies": ["INR"],
+        "limits": {
+          "minDeposit": 100,
+          "maxDeposit": 1000000,
+          "minWithdrawal": 200,
+          "maxWithdrawal": 500000
+        }
+      },
+      {
+        "key": "cashfree",
+        "name": "Cashfree",
+        "enabled": true,
+        "type": "bank_transfer",
+        "config": {
+          "appId": "${CASHFREE_APP_ID}",
+          "secretKey": "${CASHFREE_SECRET_KEY}",
+          "webhookSecret": "${CASHFREE_WEBHOOK_SECRET}"
+        },
+        "currencies": ["INR"],
+        "limits": {
+          "minDeposit": 500,
+          "maxDeposit": 5000000,
+          "minWithdrawal": 500,
+          "maxWithdrawal": 2000000
+        }
+      },
+      {
+        "key": "paytm",
+        "name": "Paytm Wallet",
+        "enabled": true,
+        "type": "wallet",
+        "config": {
+          "merchantId": "${PAYTM_MERCHANT_ID}",
+          "merchantKey": "${PAYTM_MERCHANT_KEY}",
+          "website": "WEBSTAGING"
+        },
+        "currencies": ["INR"],
+        "limits": {
+          "minDeposit": 100,
+          "maxDeposit": 100000,
+          "minWithdrawal": 200,
+          "maxWithdrawal": 100000
+        }
+      }
+    ],
+    "bonusEngine": {
+      "enabled": true,
+      "maxActiveBonuses": 3,
+      "defaultWageringRequirement": 10,
+      "bonusTypes": ["WELCOME", "DEPOSIT", "FREE_BET", "CASHBACK", "RELOAD", "REFERRAL", "LOYALTY"]
+    }
+  },
+  "compliance": {
+    "jurisdictions": ["IN", "GB", "MT"],
+    "ageVerification": true,
+    "selfExclusion": true,
+    "depositLimits": true,
+    "lossLimits": true,
+    "sessionLimits": true,
+    "realityCheck": true,
+    "affiliateTracking": true
+  },
+  "i18n": {
+    "defaultLocale": "en-IN",
+    "supportedLocales": ["en-IN", "hi-IN", "bn-IN", "ta-IN", "te-IN", "mr-IN"],
+    "rtlLocales": [],
+    "dateFormat": "dd/MM/yyyy",
+    "numberFormat": "en-IN"
+  },
+  "integrations": {
+    "sportsFeed": "betradar",
+    "casinoAggregator": "custom",
+    "payment": "razorpay",
+    "sms": "msg91",
+    "email": "sendgrid",
+    "push": "firebase",
+    "analytics": "ga4",
+    "crashlytics": "sentry"
+  },
+  "seo": {
+    "metaTitle": "AlphaBet - India's Premier Betting Exchange",
+    "metaDescription": "Bet on Cricket, Football, Tennis & more. Live Casino, Slots & Matka. Best odds, instant withdrawals, 24/7 support.",
+    "ogImage": "https://cdn.alphabet.com/assets/og-image.jpg",
+    "robotsTxt": "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api\nSitemap: https://bet.alphabet.com/sitemap.xml",
+    "structuredData": true
+  },
+  "mobile": {
+    "android": {
+      "packageName": "com.alphabet.betting",
+      "versionCode": 1,
+      "versionName": "1.0.0",
+      "keystoreAlias": "alphabet-release",
+      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.alphabet.betting",
+      "apkDownloadUrl": "https://cdn.alphabet.com/apk/alphabet-v1.0.0.apk"
+    },
+    "ios": {
+      "bundleId": "com.alphabet.betting",
+      "teamId": "ABCDE12345",
+      "appStoreUrl": "https://apps.apple.com/app/alphabet-betting/id123456789",
+      "testFlightUrl": "https://testflight.apple.com/join/ABCDEFGH"
+    },
+    "pwa": {
+      "enabled": true,
+      "manifestOverrides": {
+        "name": "AlphaBet",
+        "short_name": "AlphaBet",
+        "description": "India's Premier Betting Exchange",
+        "theme_color": "#0088cc",
+        "background_color": "#0a0f1a"
+      }
+    }
+  },
+  "demo": {
+    "enabled": true,
+    "defaultVirtualBalance": 10000,
+    "maxVirtualBalance": 100000,
+    "sessionDurationMinutes": 30,
+    "extendOnActivityMinutes": 5,
+    "maxExtensions": 3,
+    "maxSessionsPerIp": 3,
+    "maxSessionsPerDevice": 1,
+    "allowedFeatures": [
+      "sportsbook",
+      "exchange",
+      "casino_demo",
+      "virtual_sports",
+      "crash_games_demo"
+    ],
+    "blockedFeatures": [
+      "withdrawal",
+      "deposit",
+      "kyc",
+      "real_casino",
+      "affiliate",
+      "referral",
+      "cash_out"
+    ],
+    "conversion": {
+      "bonusAmount": 500,
+      "bonusWageringRequirement": 10,
+      "migrateDemoBets": true,
+      "migrateDemoHistory": true,
+      "showPrompt": true,
+      "promptTriggers": [
+        "session_50_percent",
+        "session_10_percent",
+        "bet_placed_3",
+        "big_win_demo",
+        "exit_intent"
+      ]
+    },
+    "rateLimits": {
+      "loginPerMinute": 2,
+      "apiPerMinute": 10,
+      "betPlacePerMinute": 5
+    },
+    "branding": {
+      "badgeText": "🎮 Demo Mode",
+      "badgeColor": "#ff9800",
+      "timerColor": "#ff9800",
+      "conversionCTAText": "Register & Claim ₹500 Bonus"
+    }
+  }
+}

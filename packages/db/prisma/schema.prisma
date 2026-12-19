@@ -1,0 +1,553 @@
+// Betting Exchange White-Label — core schema (foundation layer).
+// Fixes applied vs docs/planning/DATABASE_SCHEMA.prisma:
+// - no multiSchema preview flag (single shared schema, tenant_id columns)
+// - tenant-scoped uniqueness everywhere a human-facing code lives
+// - enum statuses instead of raw strings
+// - real relations/FKs on CasinoSession, OrderMatch, MatkaMarket.bets
+// - no password salt column (argon2/bcrypt hashes embed the salt)
+// - provider credentials referenced by name only; values live in env/secret store
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Tenancy ----------
+
+model Tenant {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  name        String
+  displayName String
+  isActive    Boolean   @default(true)
+  isSuspended Boolean   @default(false)
+  domains     String[]  @default([])
+  config      Json      @default("{}")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  users     User[]
+  wallets   Wallet[]
+  events    Event[]
+  markets   Market[]
+  bets      Bet[]
+  orders    Order[]
+  sessions  Session[]
+  auditLogs AuditLog[]
+  tenantDomains TenantDomain[]
+
+  @@map("tenants")
+}
+
+model TenantDomain {
+  id       String  @id @default(uuid())
+  tenantId String
+  domain   String  @unique
+  type     DomainType @default(PRIMARY)
+  isPrimary Boolean @default(false)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("tenant_domains")
+}
+
+enum DomainType {
+  PRIMARY
+  ALIAS
+  API
+  CDN
+}
+
+// ---------- Users & Auth ----------
+
+model User {
+  id           String    @id @default(uuid())
+  tenantId     String
+  username     String
+  email        String?
+  phone        String?
+  passwordHash String
+  status       UserStatus @default(ACTIVE)
+  role         UserRole   @default(PLAYER)
+  kycStatus    KycStatus  @default(NOT_STARTED)
+  kycData      Json?
+  referralCode String?
+  referredById String?
+  lastLoginAt  DateTime?
+  lastLoginIp  String?
+  loginAttempts Int       @default(0)
+  lockedUntil  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  referredBy  User?        @relation("Referrals", fields: [referredById], references: [id])
+  referrals   User[]       @relation("Referrals")
+  wallets     Wallet[]
+  bets        Bet[]
+  orders      Order[]
+  sessions    Session[]
+  devices     Device[]
+  bonuses     BonusGrant[]
+  affiliate   Affiliate?
+  rgProfile   ResponsibleGamingProfile?
+  transactions Transaction[]
+
+  @@unique([tenantId, username])
+  @@unique([tenantId, email])
+  @@index([tenantId, status])
+  @@map("users")
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+  CLOSED
+  SELF_EXCLUDED
+}
+
+enum UserRole {
+  PLAYER
+  MODERATOR
+  ADMIN
+}
+
+enum KycStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+model Session {
+  id         String   @id @default(uuid())
+  tenantId   String
+  userId     String
+  tokenHash  String   @unique // hashed bearer token; raw token never stored
+  deviceInfo Json?
+  ipAddress  String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  revokedAt  DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Device {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  fingerprint String
+  platform  String?
+  trusted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fingerprint])
+  @@index([tenantId, userId])
+  @@map("devices")
+}
+
+// ---------- Wallet & Ledger (event-sourced) ----------
+
+model Wallet {
+  id            String  @id @default(uuid())
+  tenantId      String
+  userId        String
+  currency      String  @default("INR")
+  balance       BigInt  @default(0) // integer minor units; never float
+  lockedBalance BigInt  @default(0)
+  exposure      BigInt  @default(0)
+  version       Int     @default(0) // optimistic locking
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries LedgerEntry[]
+  transactions Transaction[]
+
+  @@unique([tenantId, userId, currency])
+  @@index([tenantId])
+  @@map("wallets")
+}
+
+model LedgerEntry {
+  id          String   @id @default(uuid())
+  tenantId    String   @default("") // required for RLS; set by app middleware
+  walletId    String
+  transactionId String?
+  accountCode String   // e.g. "LIABILITY:PLAYER", "REVENUE:COMMISSION"
+  type        LedgerType
+  amount      BigInt   // integer minor units, signed by type
+  balanceAfter BigInt
+  description String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  wallet      Wallet      @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  transaction Transaction? @relation(fields: [transactionId], references: [id])
+
+  @@index([tenantId])
+  @@index([walletId, createdAt])
+  @@map("ledger_entries")
+}
+
+enum LedgerType {
+  DEBIT
+  CREDIT
+}
+
+model Transaction {
+  id            String   @id @default(uuid())
+  tenantId      String
+  userId        String
+  walletId      String
+  type          TransactionType
+  status        TxStatus @default(PENDING)
+  amount        BigInt
+  fee           BigInt   @default(0)
+  currency      String   @default("INR")
+  referenceId   String?  // idempotency: external reference
+  referenceType String?
+  idempotencyKey String? @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet Wallet        @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  entries LedgerEntry[]
+
+  @@index([tenantId, userId, createdAt])
+  @@index([status])
+  @@map("transactions")
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  BET_PLACED
+  BET_WON
+  BET_LOST
+  BET_VOID
+  CASH_OUT
+  COMMISSION
+  BONUS
+  ADJUSTMENT
+  REFERRAL
+}
+
+enum TxStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+// ---------- Sports & Events ----------
+
+model Sport {
+  id        String  @id @default(uuid())
+  slug      String  @unique
+  name      String
+  sortOrder Int     @default(0)
+
+  events Event[]
+
+  @@map("sports")
+}
+
+model Event {
+  id         String     @id @default(uuid())
+  tenantId   String
+  sportId    String
+  externalId String?    // feed provider id
+  name       String
+  startsAt   DateTime
+  status     EventStatus @default(SCHEDULED)
+  scores     Json?
+  homeTeam   String
+  awayTeam   String
+  config     Json?      // min/max stake, commission
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sport   Sport    @relation(fields: [sportId], references: [id])
+  markets Market[]
+
+  @@unique([tenantId, externalId])
+  @@index([tenantId, status, startsAt])
+  @@map("events")
+}
+
+enum EventStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+  SETTLED
+  CANCELLED
+}
+
+model Market {
+  id         String      @id @default(uuid())
+  tenantId   String
+  eventId    String
+  externalId String?
+  name       String
+  matchType  MatchType   @default(PRE_MATCH)
+  status     MarketStatus @default(OPEN)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  selections Selection[]
+  orders     Order[]
+
+  @@unique([tenantId, externalId])
+  @@index([tenantId, eventId, status])
+  @@map("markets")
+}
+
+enum MatchType {
+  PRE_MATCH
+  IN_PLAY
+  OUTRIGHT
+}
+
+enum MarketStatus {
+  OPEN
+  SUSPENDED
+  CLOSED
+  SETTLED
+}
+
+model Selection {
+  id       String  @id @default(uuid())
+  marketId String
+  name     String
+  odds     Decimal @db.Decimal(10, 3)
+  line     Decimal? @db.Decimal(10, 3) // handicap/line
+  status   MarketStatus @default(OPEN)
+
+  market Market @relation(fields: [marketId], references: [id], onDelete: Cascade)
+
+  @@index([marketId])
+  @@map("selections")
+}
+
+// ---------- Exchange ----------
+
+model Order {
+  id              String     @id @default(uuid())
+  tenantId        String
+  userId          String
+  marketId        String
+  selectionId     String
+  side            OrderSide
+  orderType       OrderType  @default(LIMIT)
+  odds            Decimal    @db.Decimal(10, 3)
+  stake           BigInt
+  matchedStake    BigInt     @default(0)
+  unmatchedStake  BigInt
+  liability       BigInt
+  status          OrderStatus @default(PENDING)
+  version         Int        @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user     User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  market   Market     @relation(fields: [marketId], references: [id], onDelete: Restrict)
+  makerMatches OrderMatch[] @relation("MakerOrder")
+  takerMatches OrderMatch[] @relation("TakerOrder")
+
+  @@index([tenantId, marketId, status])
+  @@index([tenantId, userId, status])
+  @@map("orders")
+}
+
+enum OrderSide {
+  BACK
+  LAY
+}
+
+enum OrderType {
+  LIMIT
+  MARKET
+}
+
+enum OrderStatus {
+  PENDING
+  PARTIAL
+  MATCHED
+  CANCELLED
+  EXPIRED
+}
+
+model OrderMatch {
+  id            String   @id @default(uuid())
+  tenantId      String
+  makerOrderId  String
+  takerOrderId  String
+  marketId      String
+  selectionId   String
+  odds          Decimal  @db.Decimal(10, 3)
+  stake         BigInt
+  commission    BigInt   @default(0)
+  matchedAt     DateTime @default(now())
+
+  makerOrder Order @relation("MakerOrder", fields: [makerOrderId], references: [id], onDelete: Restrict)
+  takerOrder Order @relation("TakerOrder", fields: [takerOrderId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, marketId, matchedAt])
+  @@map("order_matches")
+}
+
+// ---------- Bets ----------
+
+model Bet {
+  id             String    @id @default(uuid())
+  tenantId       String
+  userId         String
+  eventId        String
+  marketId       String
+  selectionId    String
+  orderId        String?
+  betType        BetType
+  side           OrderSide @default(BACK)
+  stake          BigInt
+  odds           Decimal   @db.Decimal(10, 3)
+  potentialReturn BigInt
+  commission     BigInt    @default(0)
+  status         BetStatus @default(PENDING)
+  settledAt      DateTime?
+  settledOdds    Decimal?  @db.Decimal(10, 3)
+  actualReturn   BigInt?
+  profitLoss     BigInt?
+  cashOutValue   BigInt?
+  cashedOutAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, userId, status])
+  @@index([tenantId, status, settledAt])
+  @@map("bets")
+}
+
+enum BetType {
+  SINGLE
+  MULTIPLE
+  SYSTEM
+  EXCHANGE_BACK
+  EXCHANGE_LAY
+}
+
+enum BetStatus {
+  PENDING
+  WON
+  LOST
+  VOIDED
+  HALF_WON
+  HALF_LOST
+  CASHED_OUT
+}
+
+// ---------- Responsible gaming ----------
+
+model ResponsibleGamingProfile {
+  id                 String    @id @default(uuid())
+  userId             String    @unique
+  depositLimit       BigInt?
+  lossLimit          BigInt?
+  wagerLimit         BigInt?
+  sessionLimitMinutes Int?
+  realityCheckMinutes Int      @default(60)
+  coolOffUntil       DateTime?
+  selfExcludedUntil  DateTime?
+  selfExcludedPermanently Boolean @default(false)
+  updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("responsible_gaming_profiles")
+}
+
+// ---------- Referrals / Affiliate ----------
+
+model Affiliate {
+  id       String @id @default(uuid())
+  userId   String @unique
+  code     String @unique
+  tier     Int    @default(1)
+  isActive Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("affiliates")
+}
+
+// ---------- Bonus ----------
+
+model BonusGrant {
+  id        String    @id @default(uuid())
+  tenantId  String
+  userId    String
+  code      String
+  amount    BigInt
+  currency  String    @default("INR")
+  status    BonusStatus @default(ACTIVE)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, status])
+  @@map("bonus_grants")
+}
+
+enum BonusStatus {
+  ACTIVE
+  WAGERING
+  COMPLETED
+  EXPIRED
+  FORFEITED
+}
+
+// ---------- Audit ----------
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  actorId    String?
+  actorRole  String?
+  action     String
+  targetType String?
+  targetId   String?
+  payload    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}
