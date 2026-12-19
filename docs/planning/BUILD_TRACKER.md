@@ -27,8 +27,18 @@ npm install
 # local Postgres (homebrew postgresql@16) with role betx / db betx, or set DATABASE_URL
 npm run db:migrate -w @betx/db        # create DB from schema
 npm test                              # 24 integration tests (needs betx_test DB)
+cd apps/api && npx tsx src/scripts/seed-demo.ts  # seed demo tenants + users
 cd apps/api && npx tsx src/server.ts  # API on :4000
 ```
+
+### Demo tenants (after seed)
+
+| Host | Admin | Player 1 | Player 2 | Password |
+|------|-------|----------|----------|----------|
+| `alpha.localhost:4000` | `admin_alpha` | `player_alpha` | `player2_alpha` | `demo-password-123` |
+| `beta.localhost:4000` | `admin_beta` | `player_beta` | `player2_beta` | `demo-password-123` |
+
+Add to `/etc/hosts`: `127.0.0.1 alpha.localhost beta.localhost`
 
 ## Rules for this tracker
 
