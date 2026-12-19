@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 /**
  * Exchange matching engine — price-time priority, no float money.
  *
- * Conventions (documented in docs/planning/DECISION_LOG.md):
+ * Conventions:
  * - Odds are Decimal(10,3); stake/liability are BigInt minor units.
  * - BACK stake = amount risked. BACK liability = stake * (odds - 1).
  * - LAY stake = the amount offered at the selection; LAY liability =

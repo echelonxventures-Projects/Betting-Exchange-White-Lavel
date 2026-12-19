@@ -96,7 +96,7 @@ docker compose up --build      # db + api + web (nginx on :8080)
 ├── packages/
 │   ├── contracts/          # zod schemas shared by api and web
 │   └── db/                 # Prisma schema, migrations, ledger engine, password hashing
-├── docs/planning/          # build tracker, architecture, ADRs, risk register
+├── docs/planning/          # build tracker (live status)
 ├── infra/                  # nginx.conf for the web container
 ├── .github/workflows/      # CI: build + 28 tests on push/PR
 ├── Dockerfile              # API
@@ -122,9 +122,6 @@ docker compose up --build      # db + api + web (nginx on :8080)
 | Document | Purpose |
 |----------|---------|
 | [`docs/planning/BUILD_TRACKER.md`](docs/planning/BUILD_TRACKER.md) | Live build status — verified, not planned |
-| [`docs/planning/ARCHITECTURE.md`](docs/planning/ARCHITECTURE.md) | System architecture |
-| [`docs/planning/DECISION_LOG.md`](docs/planning/DECISION_LOG.md) | Architecture Decision Records |
-| [`docs/planning/RISK_REGISTER.md`](docs/planning/RISK_REGISTER.md) | Risk assessment and mitigation |
 
 ---
 
