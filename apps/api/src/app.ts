@@ -10,6 +10,7 @@ import { sportsRoutes } from "./sports.js";
 import { exchangeRoutes } from "./exchange.js";
 import { rgRoutes } from "./rg.js";
 import { agentRoutes } from "./agents.js";
+import { providerRoutes } from "./providers-routes.js";
 import { platformRoutes } from "./platform.js";
 
 export interface BuildAppOptions {
@@ -44,6 +45,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await exchangeRoutes(scoped, db);
     await rgRoutes(scoped, db);
     await agentRoutes(scoped, db);
+    await providerRoutes(scoped, db);
   });
 
   // Ops/platform routes (tenant admin bootstrap; protect with OPS token in production).
