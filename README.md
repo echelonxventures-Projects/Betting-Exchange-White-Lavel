@@ -1,191 +1,133 @@
-# White-Label Betting Exchange Platform
+# BetX — White-Label Betting Exchange Platform
 
-> A production-ready, multi-tenant betting exchange platform with sportsbook, exchange (back/lay), live casino, traditional games, and full white-label operator tooling.
-
----
-
-## 📋 Documentation
-
-| Document | Description | Status |
-|----------|-------------|--------|
-| [`docs/planning/PLAN.md`](docs/planning/PLAN.md) | Implementation plan, phases, timeline, team | ✅ v1.0 |
-| [`docs/planning/ARCHITECTURE.md`](docs/planning/ARCHITECTURE.md) | System architecture, data flows, API contracts | ✅ v1.0 |
-| [`docs/planning/TENANT_CONFIG_SCHEMA.json`](docs/planning/TENANT_CONFIG_SCHEMA.json) | JSON Schema for tenant configuration validation | ✅ v1.0 |
-| [`docs/planning/TENANT_EXAMPLE_CONFIG.json`](docs/planning/TENANT_EXAMPLE_CONFIG.json) | Example tenant configuration (AlphaBet) | ✅ v1.0 |
-| [`docs/planning/DATABASE_SCHEMA.prisma`](docs/planning/DATABASE_SCHEMA.prisma) | Complete Prisma schema with RLS policies | ✅ v1.0 |
-| [`docs/planning/RISK_REGISTER.md`](docs/planning/RISK_REGISTER.md) | Risk assessment, mitigation, tracking | ✅ v1.0 |
-| [`docs/planning/DECISION_LOG.md`](docs/planning/DECISION_LOG.md) | Architecture Decision Records (ADRs) | ✅ v1.0 |
-| [`docs/planning/SPRINT_BREAKDOWN.md`](docs/planning/SPRINT_BREAKDOWN.md) | 22 sprints, 128 pts/sprint, dependencies | ✅ v1.0 |
+> Multi-tenant betting exchange with sportsbook, back/lay exchange, double-entry wallet, responsible-gaming enforcement, and a React white-label frontend. Built and verified — see [`docs/planning/BUILD_TRACKER.md`](docs/planning/BUILD_TRACKER.md) for the live status of every layer.
 
 ---
 
-## 🏗️ Architecture Overview
+## What is built
 
-```
-┌─────────────┐     ┌─────────────┐     ┌─────────────────┐
-│   Web App   │     │ Mobile App  │     │   Admin Panel   │
-│  (Vue 3)    │     │ (React Native)│   │   (Vue 3)       │
-└──────┬──────┘     └──────┬──────┘     └────────┬────────┘
-       │                   │                      │
-       └───────────────────┼──────────────────────┘
-                           ▼
-              ┌─────────────────────────┐
-              │     API Gateway         │
-              │  (Kong / Traefik)       │
-              │  TLS │ Rate Limit │ RLS │
-              └───────────┬─────────────┘
-                          │
-        ┌─────────────────┼─────────────────┐
-        ▼                 ▼                 ▼
-┌───────────────┐ ┌───────────────┐ ┌───────────────┐
-│  API Cluster  │ │ WS Cluster    │ │ Matching      │
-│  (NestJS)     │ │ (uWS.js)      │ │ Engine (Rust) │
-│  Auth, User,  │ │ Odds, Bets,   │ │ Order Book,   │
-│  Wallet, Bet, │ │ Balance,      │ │ Matching,     │
-│  Sports,      │ │ Notifications │ │ Settlement    │
-│  Casino, Admin│ │               │ │ gRPC          │
-└───────────────┘ └───────────────┘ └───────────────┘
-        │                 │                 │
-        └─────────────────┼─────────────────┘
-                          ▼
-         ┌────────────────────────────────┐
-         │  PostgreSQL + Redis + Kafka    │
-         │  RLS per tenant │ Pub/Sub │    │
-         │  Streams        │ Events  │    │
-         └────────────────────────────────┘
-```
+| Layer | Scope |
+|-------|-------|
+| Monorepo | npm workspaces: `apps/api`, `apps/web`, `packages/contracts`, `packages/db` |
+| Database | Prisma 6 + PostgreSQL, 25 models, tenant-scoped uniques, ledger tables |
+| Contracts | zod request/response schemas (auth, wallet, exchange, RG) |
+| Ledger engine | Double-entry, idempotency keys, optimistic locking, insufficient-funds protection |
+| API | Fastify 5 — tenant guard (Host header), auth, wallet, tenant admin, roles, audit log |
+| Sportsbook & exchange | Events, markets, order book, matching engine (price-time priority, BigInt minor-unit money, liability reservation) |
+| Web app | Vite + React 19 — login, events, market order book with bet slip, wallet, RG limits, admin RG dashboard |
+| Responsible gaming | Player/admin limit endpoints; deposit-limit and wager-limit enforcement at the wallet and exchange; cool-off and self-exclusion checks |
+| Infra | Dockerfiles (API + web/nginx), docker-compose (db + api + web), GitHub Actions CI |
+
+Gated pending licensing/provider decisions: KYC/AML, real-money payment gateways, casino/games. Mobile wrappers deferred.
 
 ---
 
-## ✨ Key Features
-
-| Category | Features |
-|----------|----------|
-| **Sportsbook** | Pre-match & In-play, 20+ sports, 50+ markets/event, Cash-out |
-| **Exchange** | Back/Lay matching, Price-time priority, Partial fills, Order book ladder |
-| **Casino** | Live dealer (Evolution, Pragmatic, Playtech), Slots, Jackpots, Game shows |
-| **Traditional** | Matka/Satta markets, Virtual sports, Fantasy sports, Crash games |
-| **Wallet** | Multi-currency, Double-entry ledger, Event-sourced, Instant reconciliation |
-| **Compliance** | KYC/AML (Veriff/Onfido), RG limits, Self-exclusion, Jurisdictional config |
-| **White-Label** | Per-tenant theme, features, domains, payments, providers, compliance |
-| **Operator Portal** | Self-serve config, Theme builder, Domain SSL, Analytics, User mgmt |
-
----
-
-## 🛠️ Tech Stack
+## Tech stack
 
 | Layer | Technology |
-|-------|------------|
-| **Monorepo** | Turborepo, pnpm, TypeScript |
-| **API** | NestJS, Prisma, PostgreSQL, Redis, Kafka |
-| **Matching Engine** | Rust, tonic (gRPC), prost (Protobuf) |
-| **Real-Time** | uWebSockets.js, Redis Pub/Sub, Protobuf |
-| **Web** | Vue 3, Vite, Pinia, Vue Router, UnoCSS |
-| **Mobile** | Expo, React Native, Expo Router |
-| **Admin** | Vue 3, PrimeVue, UnoCSS |
-| **Design System** | Shared package (tokens, components, hooks) |
-| **Infrastructure** | Kubernetes, Helm/Kustomize, Prometheus, Grafana |
-| **CI/CD** | GitHub Actions, Docker, EAS Build |
+|-------|-----------|
+| Runtime | Node.js ≥ 22, TypeScript 5.7 |
+| API | Fastify 5, zod, argon2 password hashing |
+| Database | PostgreSQL 16, Prisma 6 ORM |
+| Money | BigInt minor units, serialised as strings on the wire — no floating point |
+| Web | React 19, Vite 8, react-router-dom 7, plain CSS |
+| Infra | Docker, nginx (SPA + API proxy), GitHub Actions |
+| Testing | `node:test` via tsx — 28 integration tests against a real PostgreSQL |
 
 ---
 
-## 🚀 Quick Start (Planned)
+## Quick start
 
 ```bash
-# Clone & install
-git clone https://github.com/echelonx-ventures/betting-exchange-white-label
-cd betting-exchange-white-label
-pnpm install
+npm install
 
-# Start infrastructure
-docker-compose -f infrastructure/docker/docker-compose.yml up -d
+# PostgreSQL: local instance with role/db `betx`, or adjust DATABASE_URL
+cp .env.example .env          # then edit values
+npm run db:migrate -w @betx/db
+npm test                      # 28 integration tests (needs betx_test database)
 
-# Run migrations
-pnpm --filter=api prisma migrate dev
+# Demo seed: two tenants (alpha/beta) with admin + 2 players each
+npx tsx apps/api/src/scripts/seed-demo.ts
 
-# Seed demo tenant
-pnpm --filter=api prisma db seed
+# Run API on :4000
+npx tsx apps/api/src/server.ts
+```
 
-# Start development servers
-pnpm dev
+Add to `/etc/hosts` for tenant routing (the API resolves tenants by `Host` header):
+
+```
+127.0.0.1 alpha.localhost beta.localhost
+```
+
+### Demo credentials (after seed)
+
+| Host | Admin | Players | Password |
+|------|-------|---------|----------|
+| `alpha.localhost:4000` | `admin_alpha` | `player_alpha`, `player2_alpha` | `demo-password-123` |
+| `beta.localhost:4000` | `admin_beta` | `player_beta`, `player2_beta` | `demo-password-123` |
+
+### Web frontend
+
+```bash
+npm run dev -w web            # Vite dev server on :5173, /api proxied to :4000
 ```
 
 ---
 
-## 📦 Project Structure (Planned)
+## Docker
+
+```bash
+export POSTGRES_PASSWORD=...   # required; compose refuses to start without it
+docker compose up --build      # db + api + web (nginx on :8080)
+```
+
+- `Dockerfile` — API image (multi-stage, non-root user, tsx runtime)
+- `Dockerfile.web` — builds the Vite app, serves it via nginx with `/api/` proxied to the api service
+- Production migrations: `npm run db:deploy -w @betx/db` (`prisma migrate deploy`, no dev prompts)
+
+---
+
+## Project structure
 
 ```
-betting-exchange-white-label/
-├── docs/planning/                 # All planning documents
+├── apps/
+│   ├── api/                # Fastify API + scripts (seed-demo, bootstrap-admin) + integration tests
+│   └── web/                # Vite + React frontend
 ├── packages/
-│   ├── config/                    # Tenant schema, validators, theme tokens
-│   ├── core/                      # Domain models, betting math, ledger
-│   ├── design-system/             # Shared UI tokens, components, hooks
-│   ├── api/                       # NestJS backend
-│   │   ├── prisma/                # Database schema & migrations
-│   │   └── src/modules/           # Feature modules
-│   ├── matching-engine/           # Rust gRPC service
-│   ├── web/                       # Vue 3 frontend
-│   ├── mobile/                    # React Native / Expo
-│   ├── admin/                     # Admin panel
-│   ├── worker/                    # Background workers (BullMQ)
-│   └── sdk/                       # TypeScript SDK
-├── infrastructure/
-│   ├── docker/                    # Docker Compose
-│   ├── kubernetes/                # K8s manifests (base + tenant overlays)
-│   ├── terraform/                 # Cloud infrastructure
-│   └── scripts/                   # Operational scripts
-└── .github/workflows/             # CI/CD pipelines
+│   ├── contracts/          # zod schemas shared by api and web
+│   └── db/                 # Prisma schema, migrations, ledger engine, password hashing
+├── docs/planning/          # build tracker, architecture, ADRs, risk register
+├── infra/                  # nginx.conf for the web container
+├── .github/workflows/      # CI: build + 28 tests on push/PR
+├── Dockerfile              # API
+├── Dockerfile.web          # web + nginx
+└── docker-compose.yml      # db + api + web
 ```
 
----
+## API surface (tenant-scoped)
 
-## 🎯 Phase 0 — Immediate Next Steps
-
-1. **Review & approve planning documents** — Confirm scope, timeline, decisions
-2. **Finalize ADRs** — Resolve 10 key technical decisions (see `DECISION_LOG.md`)
-3. **Initialize monorepo** — Turborepo + pnpm + TypeScript config
-4. **Create `packages/config`** — Zod tenant schema validator
-5. **Create `packages/core`** — Domain primitives, betting math, ledger
-6. **Generate Prisma schema** — From `DATABASE_SCHEMA.prisma`
-7. **Set up CI/CD** — GitHub Actions for lint, test, build, Docker
-
----
-
-## 📊 Timeline Overview
-
-| Phase | Weeks | Focus |
-|-------|-------|-------|
-| **0: Foundation** | 1-2 | Monorepo, Core, DB, CI/CD |
-| **1: Platform Core** | 3-6 | API, Auth, Wallet, Sportsbook, Exchange (Rust), Betting, WebSocket |
-| **2: Casino & Games** | 7-9 | Providers, Matka, Virtual, Fantasy, Compliance, Admin API |
-| **3: Web Frontend** | 10-14 | Design System, Theme, Sportsbook, Exchange, Casino, Account, Admin |
-| **4: Mobile Apps** | 15-18 | React Native, Native UI, Push, Build Pipeline |
-| **5: Hardening** | 19-20 | Load Test, Security, Compliance, DR, Docs |
-| **6: Pilot Launch** | 21-22 | Bug Bash, Pilot Tenant, Hypercare |
-
-**Total: 24 weeks (6 months) to pilot tenant live**
+| Area | Endpoints |
+|------|-----------|
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
+| Wallet | `GET /wallet`, `POST /wallet/deposit`, `POST /wallet/withdraw`, `GET /wallet/transactions` |
+| Sports | `GET /sports`, `GET /events`, `GET /events/:id` |
+| Exchange | `GET /markets/:id/orderbook`, `POST /exchange/orders`, `GET /exchange/orders`, `DELETE /exchange/orders/:id` |
+| RG | `GET/PUT /rg/limits` (player), `GET /admin/rg/limits`, `PUT /admin/rg/limits/:userId` (staff) |
+| Platform | tenant management, tenant admin bootstrap |
 
 ---
 
-## 🤝 Contributing
+## Documentation
 
-This is a private repository for **echelonx-ventures**. Internal contributors only.
-
----
-
-## 📄 License
-
-Proprietary — All rights reserved.
-
----
-
-## 🔗 Related Repositories
-
-- `echelonx-ventures/betting-exchange-docs` — Extended documentation
-- `echelonx-ventures/betting-exchange-infra` — Terraform modules
-- `echelonx-ventures/betting-exchange-sdk` — Public SDK (planned)
+| Document | Purpose |
+|----------|---------|
+| [`docs/planning/BUILD_TRACKER.md`](docs/planning/BUILD_TRACKER.md) | Live build status — verified, not planned |
+| [`docs/planning/ARCHITECTURE.md`](docs/planning/ARCHITECTURE.md) | System architecture |
+| [`docs/planning/DECISION_LOG.md`](docs/planning/DECISION_LOG.md) | Architecture Decision Records |
+| [`docs/planning/RISK_REGISTER.md`](docs/planning/RISK_REGISTER.md) | Risk assessment and mitigation |
 
 ---
 
-*Generated from planning documents v1.0 — 2026-12-11*
+## License
+
+Proprietary — all rights reserved.
