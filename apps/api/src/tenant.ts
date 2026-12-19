@@ -46,7 +46,12 @@ export function makeTenantGuard(db: PrismaClient) {
   }
 
   return async function tenantGuard(req: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const hostWithPort = (req.hostname ?? "").split(":")[0] ?? "";
+    // In development the SPA is served from a different origin (localhost:5173)
+    // than the tenant brand; it forwards the intended brand via X-Tenant-Host.
+    // In production the SPA is served by the tenant's own host, so this is absent.
+    const forwarded = req.headers["x-tenant-host"];
+    const hostHeader = typeof forwarded === "string" && forwarded.length > 0 ? forwarded : (req.hostname ?? "");
+    const hostWithPort = hostHeader.split(":")[0] ?? "";
     const tenant = await resolve(hostWithPort);
     if (!tenant) {
       await reply.status(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Unknown brand for this host" } });

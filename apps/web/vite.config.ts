@@ -10,7 +10,9 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: "http://localhost:4000",
-        changeOrigin: true,
+        // Keep the browser's Host so the API's tenant guard resolves the brand
+        // (changeOrigin would rewrite Host to the API target and break it).
+        changeOrigin: false,
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },

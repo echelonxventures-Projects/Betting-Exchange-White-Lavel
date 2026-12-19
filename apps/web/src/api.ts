@@ -108,14 +108,16 @@ export interface RgLimits {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = localStorage.getItem("betx_token");
-  const res = await fetch(`/api${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init?.headers,
-    },
-  });
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  // In dev the SPA runs on localhost:5173 but the API resolves tenants by Host;
+  // VITE_TENANT_HOST (e.g. alpha.localhost) is forwarded so the guard sees the brand.
+  const tenantHost = import.meta.env.VITE_TENANT_HOST;
+  if (tenantHost) headers["X-Tenant-Host"] = tenantHost;
+  const res = await fetch(`/api${path}`, { ...init, headers });
   if (!res.ok) {
     let message = `HTTP ${res.status}`;
     try {
