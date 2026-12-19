@@ -33,6 +33,7 @@ export const registerRequestSchema = z.object({
   password: passwordSchema,
   email: emailSchema,
   referralCode: z.string().trim().toLowerCase().max(40).optional(),
+  agentCode: z.string().trim().max(40).optional(), // B2B agent code (not case-sensitive)
   ageConfirmed: z.literal(true, { message: "You must confirm you are 18 or older" }),
 });
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
@@ -47,7 +48,7 @@ export interface AuthUser {
   id: string;
   tenantId: string;
   username: string;
-  role: "PLAYER" | "MODERATOR" | "ADMIN";
+  role: "PLAYER" | "AGENT" | "MODERATOR" | "ADMIN";
   status: string;
   createdAt: string;
 }
@@ -125,6 +126,22 @@ export const rgProfileSchema = z.object({
   selfExcludedPermanently: z.boolean().optional(),
 });
 export type RgProfileDto = z.infer<typeof rgProfileSchema>;
+
+// ---------- Agent (B2B distribution) ----------
+
+export const createAgentRequestSchema = z.object({
+  userId: z.string().uuid(),
+  commissionRate: z.coerce.bigint().min(1n).max(10_000n).optional(), // basis points (200 = 2%)
+  parentAgentId: z.string().uuid().optional(),
+  tier: z.number().int().min(1).max(100).optional(),
+});
+export type CreateAgentRequest = z.infer<typeof createAgentRequestSchema>;
+
+export const updateAgentRequestSchema = z.object({
+  commissionRate: z.coerce.bigint().min(1n).max(10_000n).optional(),
+  isActive: z.boolean().optional(),
+});
+export type UpdateAgentRequest = z.infer<typeof updateAgentRequestSchema>;
 
 // ---------- Errors ----------
 

@@ -1,7 +1,7 @@
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, Prisma } from "@prisma/client";
 import { buildApp } from "../src/app.js";
 import { hashPassword } from "@betx/db/password";
 import type { FastifyInstance } from "fastify";
@@ -672,5 +672,323 @@ describe("responsible gaming", () => {
     });
     assert.equal(blocked.statusCode, 403);
     assert.equal(blocked.json().error.code, "WAGER_LIMIT_EXCEEDED");
+  });
+});
+describe("agent system", () => {
+  test("admin creates agent profile for a user", async () => {
+    const admin = await makeAdmin(HOST_A, "agents_admin1");
+    const { token: agentToken, userId: agentUserId } = await register(HOST_A, "agent1");
+    await db.user.update({ where: { id: agentUserId }, data: { role: "AGENT" } });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: agentUserId, commissionRate: 300, tier: 1 },
+    });
+    assert.equal(res.statusCode, 201);
+    const body = res.json();
+    assert.ok(body.id);
+    assert.ok(body.agentCode.startsWith("agent-"));
+    assert.equal(body.commissionRate, "300");
+  });
+
+  test("duplicate agent profile is rejected", async () => {
+    const admin = await makeAdmin(HOST_A, "agents_admin2");
+    const { userId: agentUserId } = await register(HOST_A, "agent2");
+    await db.user.update({ where: { id: agentUserId }, data: { role: "AGENT" } });
+
+    await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: agentUserId },
+    });
+
+    const second = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: agentUserId },
+    });
+    assert.equal(second.statusCode, 409);
+    assert.equal(second.json().error.code, "ALREADY_AGENT");
+  });
+
+  test("cannot create agent for a non-AGENT user", async () => {
+    const admin = await makeAdmin(HOST_A, "agents_admin3");
+    const { userId: playerUserId } = await register(HOST_A, "player_not_agent");
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: playerUserId },
+    });
+    assert.equal(res.statusCode, 404);
+    assert.equal(res.json().error.code, "USER_NOT_FOUND");
+  });
+
+  test("agent can view their dashboard with downline count", async () => {
+    const admin = await makeAdmin(HOST_A, "agents_admin4");
+    const { token: agentToken, userId: agentUserId } = await register(HOST_A, "agent_dashboard");
+    await db.user.update({ where: { id: agentUserId }, data: { role: "AGENT" } });
+
+    const profile = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: agentUserId },
+    });
+    const agentCode = profile.json().agentCode;
+
+    // Register a player with this agent's code.
+    const player = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      headers: { host: HOST_A },
+      payload: { username: "player_downline1", password: "correct-horse-battery", ageConfirmed: true, agentCode },
+    });
+    assert.equal(player.statusCode, 201);
+
+    const dashboard = await app.inject({
+      method: "GET",
+      url: "/agent/me",
+      headers: { host: HOST_A, authorization: `Bearer ${agentToken}` },
+    });
+    assert.equal(dashboard.statusCode, 200);
+    assert.equal(dashboard.json().downlineCount, 1);
+    assert.ok(Array.isArray(dashboard.json().downline));
+  });
+
+  test("player registers with agent code and is linked", async () => {
+    const admin = await makeAdmin(HOST_A, "agents_admin5");
+    const { userId: agentUserId } = await register(HOST_A, "agent_link");
+    await db.user.update({ where: { id: agentUserId }, data: { role: "AGENT" } });
+
+    const profile = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: agentUserId },
+    });
+    const agentCode = profile.json().agentCode;
+
+    const player = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      headers: { host: HOST_A },
+      payload: { username: "player_linked", password: "correct-horse-battery", ageConfirmed: true, agentCode },
+    });
+    assert.equal(player.statusCode, 201);
+
+    const playerUser = await db.user.findFirst({
+      where: { username: "player_linked" },
+      include: { agent: true },
+    });
+    assert.ok(playerUser);
+    assert.ok(playerUser.agentId);
+    assert.equal(playerUser.agent!.agentCode, agentCode);
+  });
+
+  test("invalid agent code does not block registration", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      headers: { host: HOST_A },
+      payload: { username: "player_badcode", password: "correct-horse-battery", ageConfirmed: true, agentCode: "nonexistent" },
+    });
+    assert.equal(res.statusCode, 201);
+
+    const user = await db.user.findFirst({
+      where: { username: "player_badcode" },
+    });
+    assert.ok(user);
+    assert.equal(user.agentId, null);
+  });
+
+  test("commission accrues on settled bet", async () => {
+    const admin = await makeAdmin(HOST_A, "agents_admin6");
+    const { token: agentToken, userId: agentUserId } = await register(HOST_A, "agent_commission");
+    await db.user.update({ where: { id: agentUserId }, data: { role: "AGENT" } });
+
+    const profile = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: agentUserId, commissionRate: 500 }, // 5%
+    });
+    assert.equal(profile.statusCode, 201);
+    const agentId = profile.json().id;
+    const agentCode = profile.json().agentCode;
+
+    const player = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      headers: { host: HOST_A },
+      payload: { username: "player_comm1", password: "correct-horse-battery", ageConfirmed: true, agentCode },
+    });
+    assert.equal(player.statusCode, 201);
+    const playerBody = player.json();
+    const playerId = playerBody.user.id;
+
+    // Deposit for the player.
+    await app.inject({
+      method: "POST",
+      url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${playerBody.token}` },
+      payload: { amount: 10000 },
+    });
+
+    // Create event, market, selection. Get tenantId from a known user.
+    const adminUser = await db.user.findFirst({ where: { username: "agents_admin6" } });
+    const alphaTenantId = adminUser!.tenantId;
+    const sport = await db.sport.findFirst({ where: { slug: "cricket" } });
+    const event = await db.event.create({
+      data: {
+        tenantId: alphaTenantId,
+        sportId: sport!.id,
+        name: "India vs Australia",
+        startsAt: new Date(),
+        status: "LIVE",
+        homeTeam: "India",
+        awayTeam: "Australia",
+      },
+    });
+    const market = await db.market.create({
+      data: { tenantId: alphaTenantId, eventId: event.id, name: "Match Winner", status: "OPEN" },
+    });
+    const selection = await db.selection.create({
+      data: { marketId: market.id, name: "India", odds: new Prisma.Decimal("2.0") },
+    });
+
+    // Place a bet (simplified: directly create a Bet row for this test).
+    const bet = await db.bet.create({
+      data: {
+        tenantId: alphaTenantId,
+        userId: playerId,
+        eventId: event.id,
+        marketId: market.id,
+        selectionId: selection.id,
+        betType: "EXCHANGE_BACK",
+        side: "BACK",
+        stake: 1000n,
+        odds: new Prisma.Decimal("2.0"),
+        potentialReturn: 2000n,
+        status: "PENDING",
+      },
+    });
+
+    // Simulate settlement: call accrueCommission directly.
+    const { accrueCommission } = await import("../src/agents.js");
+    await accrueCommission(db, {
+      tenantId: alphaTenantId,
+      betId: bet.id,
+      playerId,
+      stake: 1000n,
+      agentId,
+    });
+
+    // Check agent credit entry.
+    const credits = await db.agentCreditEntry.findMany({
+      where: { tenantId: alphaTenantId, agentId, referenceId: bet.id },
+    });
+    assert.equal(credits.length, 1);
+    assert.equal(credits[0]!.amount, 50n); // 5% of 1000 = 50
+    assert.equal(credits[0]!.kind, "COMMISSION_EARNED");
+
+    // Agent can see their credits.
+    const creditList = await app.inject({
+      method: "GET",
+      url: "/agent/credits",
+      headers: { host: HOST_A, authorization: `Bearer ${agentToken}` },
+    });
+    assert.equal(creditList.statusCode, 200);
+    assert.ok(Array.isArray(creditList.json().entries));
+    assert.equal(creditList.json().entries.length, 1);
+  });
+
+  test("upline agent earns a cut of downline commission", async () => {
+    const admin = await makeAdmin(HOST_A, "agents_admin7");
+    const { token: uplineToken, userId: uplineUserId } = await register(HOST_A, "agent_upline");
+    await db.user.update({ where: { id: uplineUserId }, data: { role: "AGENT" } });
+    const { token: downlineToken, userId: downlineUserId } = await register(HOST_A, "agent_downline");
+    await db.user.update({ where: { id: downlineUserId }, data: { role: "AGENT" } });
+
+    const uplineProfile = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: uplineUserId, commissionRate: 300 }, // 3%
+    });
+    assert.equal(uplineProfile.statusCode, 201);
+    const uplineId = uplineProfile.json().id;
+
+    const downlineProfile = await app.inject({
+      method: "POST",
+      url: "/admin/agents",
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { userId: downlineUserId, commissionRate: 300, parentAgentId: uplineId }, // 3%, under upline
+    });
+    assert.equal(downlineProfile.statusCode, 201);
+    const downlineId = downlineProfile.json().id;
+
+    const agentCode = downlineProfile.json().agentCode;
+
+    const player = await app.inject({
+      method: "POST",
+      url: "/auth/register",
+      headers: { host: HOST_A },
+      payload: { username: "player_upline1", password: "correct-horse-battery", ageConfirmed: true, agentCode },
+    });
+    const playerId = player.json().user.id;
+
+    const adminUser2 = await db.user.findFirst({ where: { username: "agents_admin7" } });
+    const alphaTenantId2 = adminUser2!.tenantId;
+    const { accrueCommission } = await import("../src/agents.js");
+    await accrueCommission(db, {
+      tenantId: alphaTenantId2,
+      betId: "bet-upline-test",
+      playerId,
+      stake: 2000n,
+      agentId: downlineId,
+    });
+
+    // Downline earns 3% of 2000 = 60.
+    const downlineCredits = await db.agentCreditEntry.findMany({
+      where: { agentId: downlineId, referenceId: "bet-upline-test" },
+    });
+    assert.equal(downlineCredits.length, 1);
+    assert.equal(downlineCredits[0]!.amount, 60n);
+
+    // Upline earns 20% of downline's commission = 20% of 60 = 12.
+    const uplineCredits = await db.agentCreditEntry.findMany({
+      where: { agentId: uplineId, referenceId: "bet-upline-test" },
+    });
+    assert.equal(uplineCredits.length, 1);
+    assert.equal(uplineCredits[0]!.amount, 12n);
+  });
+
+  test("non-agent cannot access agent routes", async () => {
+    const { token: playerToken } = await register(HOST_A, "not_agent_route");
+    const res = await app.inject({
+      method: "GET",
+      url: "/agent/me",
+      headers: { host: HOST_A, authorization: `Bearer ${playerToken}` },
+    });
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.json().error.code, "FORBIDDEN");
+  });
+
+  test("agent without profile sees 404 on /agent/me", async () => {
+    const { token: agentToken, userId: agentUserId } = await register(HOST_A, "agent_no_profile");
+    await db.user.update({ where: { id: agentUserId }, data: { role: "AGENT" } });
+    const res = await app.inject({
+      method: "GET",
+      url: "/agent/me",
+      headers: { host: HOST_A, authorization: `Bearer ${agentToken}` },
+    });
+    assert.equal(res.statusCode, 404);
+    assert.equal(res.json().error.code, "NOT_AGENT");
   });
 });

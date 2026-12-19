@@ -18,7 +18,7 @@ export async function authRoutes(app: FastifyInstance, db: PrismaClient): Promis
         error: { code: "VALIDATION", message: parsed.error.issues[0]?.message ?? "Invalid request" },
       });
     }
-    const { username, password, email, referralCode } = parsed.data;
+    const { username, password, email, referralCode, agentCode } = parsed.data;
     const tenantId = req.tenant!.tenantId;
 
     const existing = await db.user.findFirst({
@@ -26,6 +26,21 @@ export async function authRoutes(app: FastifyInstance, db: PrismaClient): Promis
     });
     if (existing) {
       return reply.status(409).send({ error: { code: "USER_EXISTS", message: "Username or email already taken" } });
+    }
+
+    // Resolve agent (if provided) — link this user to the agent.
+    let agentId: string | undefined;
+    if (agentCode) {
+      const agentProfile = await db.agentProfile.findUnique({ where: { agentCode } });
+      if (agentProfile && agentProfile.isActive) {
+        // Verify the agent's user belongs to this tenant.
+        const agentUser = await db.user.findFirst({
+          where: { id: agentProfile.userId, tenantId },
+        });
+        if (agentUser) {
+          agentId = agentProfile.id;
+        }
+      }
     }
 
     const passwordHash = await hashPassword(password);
@@ -38,6 +53,7 @@ export async function authRoutes(app: FastifyInstance, db: PrismaClient): Promis
         referralCode: `${username}-${randomToken().slice(0, 6).toLowerCase()}`,
         wallets: { create: { tenantId, currency: "INR" } },
         rgProfile: { create: {} },
+        ...(agentId ? { agentId } : {}),
       },
     });
 

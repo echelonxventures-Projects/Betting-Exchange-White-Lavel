@@ -82,12 +82,14 @@ model User {
   lastLoginIp  String?
   loginAttempts Int       @default(0)
   lockedUntil  DateTime?
+  agentId      String?  // agent who recruited this player (B2B distribution)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   referredBy  User?        @relation("Referrals", fields: [referredById], references: [id])
   referrals   User[]       @relation("Referrals")
+  agent       AgentProfile? @relation("AgentDownline", fields: [agentId], references: [id], onDelete: Restrict)
   wallets     Wallet[]
   bets        Bet[]
   orders      Order[]
@@ -95,6 +97,7 @@ model User {
   devices     Device[]
   bonuses     BonusGrant[]
   affiliate   Affiliate?
+  agentProfile AgentProfile?
   rgProfile   ResponsibleGamingProfile?
   transactions Transaction[]
 
@@ -114,6 +117,7 @@ enum UserStatus {
 
 enum UserRole {
   PLAYER
+  AGENT
   MODERATOR
   ADMIN
 }
@@ -468,6 +472,58 @@ enum BetStatus {
   HALF_WON
   HALF_LOST
   CASHED_OUT
+}
+
+// ---------- Agent (B2B distribution) ----------
+// An agent is a user with the AGENT role who recruits and manages players.
+// Players deposit via the agent (agent wallet credit) and withdraw to the
+// agent. Commission is accrued on settled bets as a percentage of stake.
+
+model AgentProfile {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  agentCode    String   @unique
+  parentAgentId String? // upline agent for sub-agents (unlimited depth)
+  commissionRate BigInt @default(200) // basis points of the player's stake (200 = 2%)
+  tier         Int      @default(1)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentAgent AgentProfile? @relation("SubAgents", fields: [parentAgentId], references: [id], onDelete: Restrict)
+  subAgents   AgentProfile[] @relation("SubAgents")
+  downline    User[]        @relation("AgentDownline")
+  creditEntries AgentCreditEntry[]
+
+  @@index([parentAgentId])
+  @@map("agent_profiles")
+}
+
+// Records each player's wallet credit/debit caused by agent-mediated
+// deposits, withdrawals and settled-bet commissions. Sums reconcile with the
+// agent's wallet balance movements.
+model AgentCreditEntry {
+  id          String   @id @default(uuid())
+  tenantId    String
+  agentId     String
+  playerId    String
+  kind        AgentCreditKind
+  amount      BigInt // positive minor units; signed meaning is the kind
+  referenceId String? // transaction or bet id that triggered the entry
+  createdAt   DateTime @default(now())
+
+  agent AgentProfile @relation(fields: [agentId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, agentId, createdAt])
+  @@index([tenantId, playerId])
+  @@map("agent_credit_entries")
+}
+
+enum AgentCreditKind {
+  PLAYER_DEPOSIT_CREDIT
+  PLAYER_WITHDRAWAL_DEBIT
+  COMMISSION_EARNED
 }
 
 // ---------- Responsible gaming ----------
