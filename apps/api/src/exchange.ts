@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { makeAuthGuard } from "./tenant.js";
 import { placeOrder, cancelOrder, EngineError, type PlaceOrderInput } from "./engine.js";
+import { checkRgLimits } from "./rg.js";
 
 /**
  * Exchange surface: place/cancel back-lay orders, view own open orders.
@@ -51,6 +52,15 @@ export async function exchangeRoutes(app: FastifyInstance, db: PrismaClient): Pr
     }
     if (stakeBig <= 0n) {
       return reply.status(400).send({ error: { code: "VALIDATION", message: "stake must be positive" } });
+    }
+
+    // Check responsible-gaming wager limit before proceeding.
+    const rgError = await checkRgLimits(db, req.userId!, {
+      type: "WAGER",
+      amount: stakeBig,
+    });
+    if (rgError) {
+      return reply.status(403).send({ error: { code: rgError.code, message: rgError.message } });
     }
 
     const input: PlaceOrderInput = {

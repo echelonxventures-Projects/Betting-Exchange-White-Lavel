@@ -112,6 +112,20 @@ export interface TenantDto {
   isActive: boolean;
 }
 
+// ---------- Responsible Gaming ----------
+
+export const rgProfileSchema = z.object({
+  depositLimit: z.coerce.bigint().nonnegative().optional().nullable(),
+  lossLimit: z.coerce.bigint().nonnegative().optional().nullable(),
+  wagerLimit: z.coerce.bigint().nonnegative().optional().nullable(),
+  sessionLimitMinutes: z.number().int().min(1).optional().nullable(),
+  realityCheckMinutes: z.number().int().min(1).max(1440).optional(),
+  coolOffUntil: z.string().datetime().optional().nullable(),
+  selfExcludedUntil: z.string().datetime().optional().nullable(),
+  selfExcludedPermanently: z.boolean().optional(),
+});
+export type RgProfileDto = z.infer<typeof rgProfileSchema>;
+
 // ---------- Errors ----------
 
 export interface ApiError {

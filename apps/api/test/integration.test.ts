@@ -522,3 +522,155 @@ describe("platform", () => {
     assert.equal(res.statusCode, 409);
   });
 });
+
+describe("responsible gaming", () => {
+  test("deposit limit blocks a deposit that exceeds it", async () => {
+    const user = await register(HOST_A, "rg_depositor");
+    // Admin sets a daily deposit limit of 5000 minor units.
+    const admin = await makeAdmin(HOST_A, "rg_admin1");
+    const set = await app.inject({
+      method: "PUT", url: `/admin/rg/limits/${user.userId}`,
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { depositLimit: 5000 },
+    });
+    assert.equal(set.statusCode, 200);
+    assert.equal(set.json().depositLimit, "5000");
+
+    // First deposit (4000) fits under the limit.
+    const ok = await app.inject({
+      method: "POST", url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { amount: 4000 },
+    });
+    assert.equal(ok.statusCode, 201);
+
+    // A second deposit that would cross the limit is refused.
+    const blocked = await app.inject({
+      method: "POST", url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { amount: 2000 },
+    });
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.json().error.code, "DEPOSIT_LIMIT_EXCEEDED");
+  });
+
+  test("cool-off blocks both deposits and wagers until it lapses", async () => {
+    const user = await register(HOST_A, "rg_cooloff");
+    await app.inject({
+      method: "POST", url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { amount: 20000 },
+    });
+
+    // Player starts a 1-hour cool-off through self-service.
+    const coolOff = await app.inject({
+      method: "PUT", url: "/rg/limits",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { coolOffUntil: new Date(Date.now() + 3600_000).toISOString() },
+    });
+    assert.equal(coolOff.statusCode, 200);
+    assert.ok(coolOff.json().coolOffUntil);
+
+    const blockedDeposit = await app.inject({
+      method: "POST", url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { amount: 1000 },
+    });
+    assert.equal(blockedDeposit.statusCode, 403);
+    assert.equal(blockedDeposit.json().error.code, "COOL_OFF");
+
+    const blockedWager = await app.inject({
+      method: "POST", url: "/exchange/orders",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { marketId: "00000000-0000-0000-0000-000000000000", selectionId: "00000000-0000-0000-0000-000000000000", side: "BACK", orderType: "LIMIT", odds: 2.0, stake: "100" },
+    });
+    assert.equal(blockedWager.statusCode, 403);
+    assert.equal(blockedWager.json().error.code, "COOL_OFF");
+
+    // An already-lapsed cool-off must not block.
+    await db.responsibleGamingProfile.update({
+      where: { userId: user.userId },
+      data: { coolOffUntil: new Date(Date.now() - 60_000) },
+    });
+    const passes = await app.inject({
+      method: "POST", url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { amount: 1000 },
+    });
+    assert.equal(passes.statusCode, 201);
+  });
+
+  test("self-exclusion blocks deposits and cannot be lifted by the player", async () => {
+    const user = await register(HOST_A, "rg_excluded");
+    const admin = await makeAdmin(HOST_A, "rg_admin2");
+    const set = await app.inject({
+      method: "PUT", url: `/admin/rg/limits/${user.userId}`,
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { selfExcludedPermanently: true },
+    });
+    assert.equal(set.statusCode, 200);
+    assert.equal(set.json().selfExcludedPermanently, true);
+
+    const blocked = await app.inject({
+      method: "POST", url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { amount: 1000 },
+    });
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.json().error.code, "SELF_EXCLUDED");
+
+    // Player cannot remove their own self-exclusion.
+    const lift = await app.inject({
+      method: "PUT", url: "/rg/limits",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { selfExcludedPermanently: false },
+    });
+    assert.equal(lift.statusCode, 400);
+    const still = await db.responsibleGamingProfile.findFirstOrThrow({ where: { userId: user.userId } });
+    assert.equal(still.selfExcludedPermanently, true);
+  });
+
+  test("wager limit blocks placing an order that exceeds open exposure", async () => {
+    await db.sport.upsert({ where: { slug: "tennis" }, create: { slug: "tennis", name: "Tennis" }, update: {} });
+    const sport = await db.sport.findUniqueOrThrow({ where: { slug: "tennis" } });
+    const tenant = await db.tenant.findFirstOrThrow({ where: { slug: "alpha" } });
+    const event = await db.event.create({
+      data: { tenantId: tenant.id, sportId: sport.id, name: "RG Final", homeTeam: "X", awayTeam: "Y", startsAt: new Date(Date.now() + 86400_000) },
+    });
+    const market = await db.market.create({
+      data: { tenantId: tenant.id, eventId: event.id, name: "Winner", selections: { create: [{ name: "X", odds: 2.0 }, { name: "Y", odds: 2.0 }] } },
+      include: { selections: true },
+    });
+    const selectionId = market.selections[0]!.id;
+
+    const user = await register(HOST_A, "rg_wagerer");
+    await app.inject({
+      method: "POST", url: "/wallet/deposit",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { amount: 20000 },
+    });
+    const admin = await makeAdmin(HOST_A, "rg_admin3");
+    await app.inject({
+      method: "PUT", url: `/admin/rg/limits/${user.userId}`,
+      headers: { host: HOST_A, authorization: `Bearer ${admin.token}` },
+      payload: { wagerLimit: 5000 },
+    });
+
+    // First resting order (3000) fits.
+    const first = await app.inject({
+      method: "POST", url: "/exchange/orders",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { marketId: market.id, selectionId, side: "BACK", orderType: "LIMIT", odds: 2.0, stake: "3000" },
+    });
+    assert.equal(first.statusCode, 201);
+
+    // A second order that would push open exposure past the limit is refused.
+    const blocked = await app.inject({
+      method: "POST", url: "/exchange/orders",
+      headers: { host: HOST_A, authorization: `Bearer ${user.token}` },
+      payload: { marketId: market.id, selectionId, side: "BACK", orderType: "LIMIT", odds: 2.0, stake: "3000" },
+    });
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.json().error.code, "WAGER_LIMIT_EXCEEDED");
+  });
+});

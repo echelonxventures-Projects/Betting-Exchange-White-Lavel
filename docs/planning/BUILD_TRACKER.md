@@ -14,7 +14,7 @@ Legend: ✅ built + verified · 🟡 built, partial verification · ⬜ not star
 | 7 | Sportsbook & exchange | events, markets, order book, matching engine (price-time priority, BigInt money, liability reservation) | ✅ | 4 integration tests (catalog + 3 matching) |
 | 8 | Web app | Vite + React white-label frontend against the API | ⬜ | — |
 | 9 | Infra | Dockerfiles, docker-compose, CI workflow, production migration script | ⬜ | — |
-| 10 | Responsible gaming | limits/enforcement endpoints (schema ready: ResponsibleGamingProfile) | ⬜ | — |
+| 10 | Responsible gaming | GET/PUT /rg/limits (player: reality-check + cool-off), admin /admin/rg/limits (deposit/wager/loss limits, self-exclusion), enforcement in deposit + order placement | ✅ | 4 integration tests (`npm test`: 28 pass) |
 | 11 | KYC/AML | provider integration | 🚫 | gated on licensing |
 | 12 | Real-money payments | gateway integration | 🚫 | gated on licensing (dual-key, per-tenant) |
 | 13 | Casino/games | provider integrations | 🚫 | gated on provider contracts |
@@ -26,7 +26,7 @@ Legend: ✅ built + verified · 🟡 built, partial verification · ⬜ not star
 npm install
 # local Postgres (homebrew postgresql@16) with role betx / db betx, or set DATABASE_URL
 npm run db:migrate -w @betx/db        # create DB from schema
-npm test                              # 24 integration tests (needs betx_test DB)
+npm test                              # 28 integration tests (needs betx_test DB)
 cd apps/api && npx tsx src/scripts/seed-demo.ts  # seed demo tenants + users
 cd apps/api && npx tsx src/server.ts  # API on :4000
 ```

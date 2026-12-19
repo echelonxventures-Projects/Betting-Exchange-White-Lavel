@@ -9,6 +9,7 @@ import {
 } from "@betx/contracts";
 import { applyLedgerCommand, InsufficientFundsError, DuplicateCommandError } from "@betx/db/ledger";
 import { makeAuthGuard } from "./tenant.js";
+import { checkRgLimits } from "./rg.js";
 
 function toWalletDto(w: {
   id: string;
@@ -43,6 +44,15 @@ export async function walletRoutes(app: FastifyInstance, db: PrismaClient): Prom
         error: { code: "VALIDATION", message: parsed.error.issues[0]?.message ?? "Invalid request" },
       });
     }
+    // Check responsible-gaming deposit limit before proceeding.
+    const rgError = await checkRgLimits(db, req.userId!, {
+      type: "DEPOSIT",
+      amount: parsed.data.amount,
+    });
+    if (rgError) {
+      return reply.status(403).send({ error: { code: rgError.code, message: rgError.message } });
+    }
+
     const wallet = await db.wallet.findFirstOrThrow({
       where: { userId: req.userId!, tenantId: req.tenant!.tenantId },
     });
