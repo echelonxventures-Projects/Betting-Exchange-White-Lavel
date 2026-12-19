@@ -13,7 +13,7 @@ Legend: ✅ built + verified · 🟡 built, partial verification · ⬜ not star
 | 6 | Tenant admin | bootstrap-admin CLI, ADMIN/MODERATOR role guard, tenant config endpoints, audit log | ✅ | 4 integration tests |
 | 7 | Sportsbook & exchange | events, markets, order book, matching engine (price-time priority, BigInt money, liability reservation) | ✅ | 4 integration tests (catalog + 3 matching) |
 | 8 | Web app | Vite + React white-label frontend against the API | ✅ | `npm run build`: web dist built (277 kB JS), login/events/market/wallet/RG/admin pages, 5s book polling |
-| 9 | Infra | Dockerfiles, docker-compose, CI workflow, production migration script | ⬜ | — |
+| 9 | Infra | Dockerfiles (api + web/nginx), docker-compose (db+api+web), CI workflow, prod migration script | ✅ | `prisma migrate deploy` is the prod migration path (`db:deploy`); CI runs build+28 tests on push |
 | 10 | Responsible gaming | GET/PUT /rg/limits (player: reality-check + cool-off), admin /admin/rg/limits (deposit/wager/loss limits, self-exclusion), enforcement in deposit + order placement | ✅ | 4 integration tests (`npm test`: 28 pass) |
 | 11 | KYC/AML | provider integration | 🚫 | gated on licensing |
 | 12 | Real-money payments | gateway integration | 🚫 | gated on licensing (dual-key, per-tenant) |
