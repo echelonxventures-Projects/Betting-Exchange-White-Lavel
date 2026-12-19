@@ -12,7 +12,7 @@ Legend: ✅ built + verified · 🟡 built, partial verification · ⬜ not star
 | 5 | API core | Tenant guard (Host header), auth (register/login/logout/me), wallet (deposit/withdraw/transactions), platform tenants | ✅ | 16 integration tests, live curl flow |
 | 6 | Tenant admin | bootstrap-admin CLI, ADMIN/MODERATOR role guard, tenant config endpoints, audit log | ✅ | 4 integration tests |
 | 7 | Sportsbook & exchange | events, markets, order book, matching engine (price-time priority, BigInt money, liability reservation) | ✅ | 4 integration tests (catalog + 3 matching) |
-| 8 | Web app | Vite + React white-label frontend against the API | ⬜ | — |
+| 8 | Web app | Vite + React white-label frontend against the API | ✅ | `npm run build`: web dist built (277 kB JS), login/events/market/wallet/RG/admin pages, 5s book polling |
 | 9 | Infra | Dockerfiles, docker-compose, CI workflow, production migration script | ⬜ | — |
 | 10 | Responsible gaming | GET/PUT /rg/limits (player: reality-check + cool-off), admin /admin/rg/limits (deposit/wager/loss limits, self-exclusion), enforcement in deposit + order placement | ✅ | 4 integration tests (`npm test`: 28 pass) |
 | 11 | KYC/AML | provider integration | 🚫 | gated on licensing |
