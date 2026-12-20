@@ -13,6 +13,7 @@ import { agentRoutes } from "./agents.js";
 import { providerRoutes } from "./providers-routes.js";
 import { kycRoutes } from "./kyc.js";
 import { paymentRoutes } from "./payments.js";
+import { casinoRoutes } from "./casino.js";
 import { platformRoutes } from "./platform.js";
 
 export interface BuildAppOptions {
@@ -50,6 +51,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await providerRoutes(scoped, db);
     await kycRoutes(scoped, db);
     await paymentRoutes(scoped, db);
+    await casinoRoutes(scoped, db);
   });
 
   // Ops/platform routes (tenant admin bootstrap; protect with OPS token in production).

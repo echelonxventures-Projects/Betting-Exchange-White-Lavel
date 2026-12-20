@@ -45,6 +45,8 @@ model Tenant {
   kycVerifications      KycVerification[]
   amlChecks             AmlCheck[]
   paymentOrders         PaymentOrder[]
+  gameCatalog           GameCatalog[]
+  gameSessions          GameSession[]
 
   @@map("tenants")
 }
@@ -109,6 +111,7 @@ model User {
   kycVerifications KycVerification[]
   amlChecks   AmlCheck[]
   paymentOrders PaymentOrder[]
+  gameSessions GameSession[]
 
   @@unique([tenantId, username])
   @@unique([tenantId, email])
@@ -744,4 +747,52 @@ model PaymentOrder {
   @@index([userId, status])
   @@index([providerOrderId])
   @@map("payment_orders")
+}
+
+// ---------- Casino (Layer 15) ----------
+
+model GameCatalog {
+  id            String   @id @default(uuid())
+  tenantId      String
+  name          String
+  provider      String   // "evolution", "pragmatic_play", "netent", "sandbox"
+  category      String   // "SLOTS", "LIVE_DEALER", "TABLE_GAMES", "FISHING"
+  rtp           Int      // Return to player (basis points, e.g. 9600 = 96%)
+  minBet        BigInt   @default(100) // minor units
+  maxBet        BigInt   @default(1000000)
+  isActive      Boolean  @default(true)
+  metadata      Json?    // game rules, paylines, etc.
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions GameSession[]
+
+  @@unique([tenantId, provider, name])
+  @@index([tenantId, category, isActive])
+  @@map("game_catalog")
+}
+
+model GameSession {
+  id           String   @id @default(uuid())
+  tenantId     String
+  userId       String
+  gameId       String
+  status       String   @default("ACTIVE") // ACTIVE, WON, LOST, ABANDONED
+  betAmount    BigInt   // minor units
+  winAmount    BigInt   @default(0)
+  currency     String   @default("INR")
+  roundId      String?  // external game provider's round ID
+  startedAt    DateTime @default(now())
+  endedAt      DateTime?
+  settledAt    DateTime?
+  metadata     Json?    // provider session data
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game   GameCatalog @relation(fields: [gameId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, userId, status])
+  @@index([gameId, status])
+  @@map("game_sessions")
 }
