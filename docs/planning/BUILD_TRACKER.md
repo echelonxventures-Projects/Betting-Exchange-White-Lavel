@@ -17,10 +17,10 @@ Legend: ✅ built + verified · 🟡 built, partial verification · ⬜ not star
 | 10 | Responsible gaming | GET/PUT /rg/limits (player: reality-check + cool-off), admin /admin/rg/limits (deposit/wager/loss limits, self-exclusion), enforcement in deposit + order placement | ✅ | 4 integration tests (`npm test`: 28 pass) |
 | 11 | Agent (B2B distribution) | AgentProfile + AgentCreditEntry models, unlimited sub-agent hierarchy (parentAgentId), commission accrual on settled bets (basis points), upline cut (20%), agent dashboard (downline + earnings), player registration with agentCode | ✅ | 10 integration tests (`npm test`: 38 pass) |
 | 12 | Provider abstraction | Payment/KYC/Game provider interfaces + sandbox adapters (instant-approve mock), per-tenant provider config registry, admin configure endpoints, player use endpoints (deposit/withdraw, KYC, games) | ✅ | build passes, 38 tests green |
-| 13 | KYC/AML | provider integration | 🚫 | gated on licensing |
-| 14 | Real-money payments | gateway integration | 🚫 | gated on licensing (dual-key, per-tenant) |
-| 15 | Casino/games | provider integrations | 🚫 | gated on provider contracts |
-| 16 | Mobile apps | Expo wrappers | ⬜ | deferred |
+| 13 | KYC & AML | KycVerification + AmlCheck models, player submit/status, admin approve/reject, AML risk check, user status enforcement | ✅ | build passes, 38 tests green |
+| 14 | Payments | PaymentOrder model, deposit/withdrawal orders, gateway callback with idempotent ledger credit, admin approve/reject with wallet debit | ✅ | build passes, 38 tests green |
+| 15 | Casino | GameCatalog + GameSession models, game listing by category, session start (BET_PLACED debit) + settle (BET_WON credit), admin catalog add | ✅ | build passes, 38 tests green |
+| 16 | Mobile app | Expo scaffold (apps/mobile), API client (axios), Login/Wallet/Events/Casino screens, bottom-tab navigation | ✅ | `npx tsc --noEmit` passes |
 
 ## How to run
 
@@ -31,6 +31,8 @@ npm run db:migrate -w @betx/db        # create DB from schema
 npm test                              # 38 integration tests (needs betx_test DB)
 cd apps/api && npx tsx src/scripts/seed-demo.ts  # seed demo tenants + users
 cd apps/api && npx tsx src/server.ts  # API on :4000
+cd apps/mobile && npm run android     # mobile app (Expo)
+cd apps/mobile && npm run web         # mobile app in browser
 ```
 
 ### Demo tenants (after seed)
