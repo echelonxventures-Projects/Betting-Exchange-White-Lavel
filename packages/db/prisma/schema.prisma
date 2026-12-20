@@ -42,6 +42,8 @@ model Tenant {
   paymentProviderConfigs PaymentProviderConfig[]
   kycProviderConfigs    KycProviderConfig[]
   gameProviderConfigs   GameProviderConfig[]
+  kycVerifications      KycVerification[]
+  amlChecks             AmlCheck[]
 
   @@map("tenants")
 }
@@ -103,6 +105,8 @@ model User {
   agentProfile AgentProfile?
   rgProfile   ResponsibleGamingProfile?
   transactions Transaction[]
+  kycVerifications KycVerification[]
+  amlChecks   AmlCheck[]
 
   @@unique([tenantId, username])
   @@unique([tenantId, email])
@@ -659,4 +663,52 @@ model GameProviderConfig {
 
   @@unique([tenantId, provider])
   @@map("game_provider_configs")
+}
+
+// ---------- KYC & AML (Layer 13) ----------
+
+model KycVerification {
+  id             String    @id @default(uuid())
+  tenantId       String
+  userId         String
+  status         KycStatus @default(NOT_STARTED)
+  documentType   String?   // "AADHAAR", "PASSPORT", "DRIVING_LICENSE", "PAN"
+  documentNumber String?   // encrypted at rest via app layer; stored as hash for dedup
+  documentHash   String?   // SHA-256 of document number for duplicate detection
+  selfieUrl      String?
+  providerRefId  String?   // external KYC provider's verification ID
+  reviewedById   String?   // admin who approved/rejected
+  reviewedAt     DateTime?
+  rejectionReason String?
+  expiresAt      DateTime? // KYC validity period (typically 1-3 years)
+  metadata       Json?     // provider response payload
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId]) // one active verification per user
+  @@index([tenantId, status])
+  @@map("kyc_verifications")
+}
+
+model AmlCheck {
+  id           String   @id @default(uuid())
+  tenantId     String
+  userId       String
+  checkType    String   // "SANCTIONS", "PEP", "ADVERSE_MEDIA"
+  status       String   // "CLEAN", "FLAGGED", "REVIEW_REQUIRED", "ESCALATED"
+  riskScore    Int?     // 0-100, higher = more risk
+  providerRefId String?
+  details      Json?    // provider response, hit list, etc.
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+  @@map("aml_checks")
 }

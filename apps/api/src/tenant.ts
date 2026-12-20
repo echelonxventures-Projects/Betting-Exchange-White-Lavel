@@ -11,6 +11,11 @@ declare module "fastify" {
   interface FastifyRequest {
     tenant?: TenantContext;
     userId?: string;
+    user?: {
+      userId: string;
+      role: string;
+      tenantId: string;
+    };
   }
 }
 
@@ -87,5 +92,10 @@ export function makeAuthGuard(db: PrismaClient) {
       return;
     }
     req.userId = session.userId;
+    req.user = {
+      userId: session.userId,
+      role: session.user.role,
+      tenantId: session.tenantId,
+    };
   };
 }
