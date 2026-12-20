@@ -44,6 +44,7 @@ model Tenant {
   gameProviderConfigs   GameProviderConfig[]
   kycVerifications      KycVerification[]
   amlChecks             AmlCheck[]
+  paymentOrders         PaymentOrder[]
 
   @@map("tenants")
 }
@@ -107,6 +108,7 @@ model User {
   transactions Transaction[]
   kycVerifications KycVerification[]
   amlChecks   AmlCheck[]
+  paymentOrders PaymentOrder[]
 
   @@unique([tenantId, username])
   @@unique([tenantId, email])
@@ -711,4 +713,35 @@ model AmlCheck {
 
   @@index([tenantId, status, createdAt])
   @@map("aml_checks")
+}
+
+// ---------- Payments (Layer 14) ----------
+
+model PaymentOrder {
+  id              String   @id @default(uuid())
+  tenantId        String
+  userId          String
+  type            String   // "DEPOSIT", "WITHDRAWAL"
+  status          String   @default("PENDING") // PENDING, COMPLETED, FAILED, REJECTED, EXPIRED
+  amount          BigInt   // minor units
+  fee             BigInt   @default(0)
+  currency        String   @default("INR")
+  method          String   // "UPI", "BANK", "CARD", "WALLET"
+  providerOrderId String?  // external payment gateway order ID
+  providerRefId   String?  // external payment gateway reference (for deposits)
+  callbackPayload Json?    // signed webhook payload
+  reviewedById    String?  // admin who approved/rejected withdrawal
+  reviewedAt      DateTime?
+  rejectionReason String?
+  expiresAt       DateTime? // deposit orders expire if not paid within 30 min
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+  @@index([userId, status])
+  @@index([providerOrderId])
+  @@map("payment_orders")
 }
