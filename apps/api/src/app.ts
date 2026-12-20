@@ -36,6 +36,15 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   });
 
   // Platform-level (no tenant): health + tenant provisioning is ops-only via CLI.
+  app.get("/", async () => ({
+    service: "betx-api",
+    status: "ok",
+    endpoints: {
+      health: "/health",
+      auth: "/auth/login",
+      admin: "/admin/providers (ADMIN required)",
+    },
+  }));
   app.get("/health", async () => ({ status: "ok", uptime: process.uptime() }));
 
   // Tenant-scoped routes.
