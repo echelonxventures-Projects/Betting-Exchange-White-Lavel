@@ -14,7 +14,7 @@ export function ProvidersPage() {
   const [adapters, setAdapters] = useState<Record<string, string[]>>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const pollRef = useRef<ReturnType<typeof setInterval>>();
+  const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   // Add/edit form state
   const [formType, setFormType] = useState("");

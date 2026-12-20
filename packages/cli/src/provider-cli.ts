@@ -10,7 +10,7 @@
  */
 
 import { Command } from "commander";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 
 const program = new Command();
 program.name("betx-provider").description("Provider management CLI").version("1.0.0");
@@ -28,7 +28,7 @@ async function listProviders(db: PrismaClient, tenantId: string, type?: string) 
 
 async function upsertProvider(
   db: PrismaClient,
-  params: { tenantId: string; type: string; provider: string; config: Record<string, unknown>; isActive: boolean }
+  params: { tenantId: string; type: string; provider: string; config: Prisma.InputJsonValue; isActive: boolean }
 ) {
   const type = params.type.toUpperCase();
   const provider = params.provider;
@@ -125,9 +125,9 @@ program
     const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
     try {
       const tenantId = await resolveTenantId(db, opts.tenant);
-      let config: Record<string, unknown>;
+      let config: Prisma.InputJsonValue;
       try {
-        config = JSON.parse(opts.config) as Record<string, unknown>;
+        config = JSON.parse(opts.config);
       } catch {
         throw new Error("Invalid JSON in --config");
       }
@@ -144,28 +144,29 @@ program
     }
   });
 
-// betx-provider update ID [--config JSON] [--active=true|false]
+// betx-provider update ID [--config JSON] [--active true|false]
 program
   .command("update")
   .description("Update a provider config")
   .argument("<id>", "Provider config ID")
   .option("--config <json>", "New config JSON")
-  .option("--active", "Set active status", true)
-  .action(async (id: string, opts: { config?: string; active?: boolean }) => {
+  .option("--active <bool>", "Set active status (true|false)")
+  .action(async (id: string, opts: { config?: string; active?: string }) => {
     const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
     try {
       const existing = await db.providerConfig.findUnique({ where: { id } });
       if (!existing) {
         throw new Error("Provider not found");
       }
+      const isActive = opts.active !== undefined ? opts.active === "true" : undefined;
       const updated = await db.providerConfig.update({
         where: { id },
         data: {
           ...(opts.config !== undefined ? { config: JSON.parse(opts.config) } : {}),
-          ...(opts.active !== undefined ? { isActive: opts.active } : {}),
+          ...(isActive !== undefined ? { isActive } : {}),
         },
       });
-      console.log(`Updated provider ${updated.type}/${updated.provider}`);
+      console.log(`Updated provider ${updated.type}/${updated.provider} (active: ${updated.isActive})`);
     } finally {
       await db.$disconnect();
     }
