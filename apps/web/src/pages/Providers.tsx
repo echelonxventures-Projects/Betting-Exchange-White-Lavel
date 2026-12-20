@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { ProviderConfigRow } from "../api";
 
@@ -14,6 +14,7 @@ export function ProvidersPage() {
   const [adapters, setAdapters] = useState<Record<string, string[]>>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const pollRef = useRef<ReturnType<typeof setInterval>>();
 
   // Add/edit form state
   const [formType, setFormType] = useState("");
@@ -30,16 +31,19 @@ export function ProvidersPage() {
       setTypes(typeRes.types);
       setAdapters(typeRes.registeredAdapters);
       if (!formType && typeRes.types.length > 0) setFormType(typeRes.types[0]!.type);
-      else if (!formType) setFormType("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Load failed");
+      // Silent on poll errors — only show on explicit load failures
+      if (loading) setError(e instanceof Error ? e.message : "Load failed");
     } finally {
       setLoading(false);
     }
-  }, [formType]);
+  }, [formType, loading]);
 
+  // Initial load + auto-refresh every 15s (reflects CLI/other-session changes)
   useEffect(() => {
     load();
+    pollRef.current = setInterval(load, 15_000);
+    return () => clearInterval(pollRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -130,26 +134,20 @@ export function ProvidersPage() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.8rem", alignItems: "flex-start" }}>
           <label>
             Type
-            {typeOptions.length > 0 ? (
-              <select value={formType} onChange={(e) => { setFormType(e.target.value); if (!editingId) setFormProvider(""); }}>
-                {typeOptions.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            ) : (
-              <input value={formType} onChange={(e) => setFormType(e.target.value)} placeholder="e.g. PAYMENT" />
-            )}
+            <input
+              value={formType}
+              onChange={(e) => { setFormType(e.target.value); if (!editingId) setFormProvider(""); }}
+              placeholder="e.g. PAYMENT, KYC, SMS — or any new category"
+              list="provider-type-options"
+            />
+            <datalist id="provider-type-options">
+              {typeOptions.map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
           </label>
           <label>
             Provider
-            {adapterNames.length > 0 ? (
-              <select value={formProvider} onChange={(e) => setFormProvider(e.target.value)}>
-                <option value="">— select or type below —</option>
-                {adapterNames.map((p) => (
-                  <option key={p} value={p}>{p} ✓</option>
-                ))}
-              </select>
-            ) : null}
             <input
               value={formProvider}
               onChange={(e) => setFormProvider(e.target.value)}

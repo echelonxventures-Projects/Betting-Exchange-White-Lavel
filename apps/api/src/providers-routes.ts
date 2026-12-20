@@ -3,9 +3,6 @@ import type { PrismaClient, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { makeRoleGuard, audit } from "./roles.js";
 import {
-  getPaymentProvider,
-  getKycProvider,
-  getGameProvider,
   listProviders,
   upsertProvider,
   deleteProvider,
@@ -15,7 +12,7 @@ import {
 } from "./providers.js";
 
 /**
- * Unified provider routes — infinite extensibility.
+ * Unified provider routes — admin CRUD for unlimited provider types & instances.
  *
  * Admin (any authenticated role holder with ADMIN):
  *   GET  /admin/provider-types          — every type in use + installable adapters
@@ -24,8 +21,8 @@ import {
  *   PUT  /admin/providers/:id           — update config / active flag
  *   DELETE /admin/providers/:id         — remove a provider
  *
- * Player-facing typed endpoints (PAYMENT/KYC/GAME categories) use the
- * tenant's configured provider automatically.
+ * Player-facing flows (deposit/KYC/casino) are handled by entity-level modules
+ * (wallet.ts, kyc.ts, casino.ts) which read provider config via getProviderConfig().
  */
 
 const configureProviderSchema = z.object({
@@ -199,145 +196,6 @@ export async function providerRoutes(app: FastifyInstance, db: PrismaClient): Pr
       const config = await getProviderConfig(db, req.tenant!.tenantId, req.params.type, req.query.provider);
       if (config === null) return reply.status(404).send({ error: { code: "NOT_FOUND", message: "No active provider for type" } });
       return reply.send({ type: req.params.type.toUpperCase(), provider: req.query.provider ?? null, config });
-    },
-  );
-
-  // ---- Player: use typed providers (PAYMENT / KYC / GAME) ----
-
-  app.post<{ Body: { amount: string; currency?: string; provider?: string } }>(
-    "/providers/payment/deposit",
-    async (req, reply) => {
-      const parsed = z.object({ amount: z.coerce.bigint().min(1n), currency: z.string().default("INR"), provider: z.string().optional() }).safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: { code: "VALIDATION", message: "Invalid amount" } });
-      }
-
-      const provider = await getPaymentProvider(db, req.tenant!.tenantId, parsed.data.provider);
-      const result = await provider.createDeposit({
-        tenantId: req.tenant!.tenantId,
-        userId: req.userId!,
-        amount: parsed.data.amount,
-        currency: parsed.data.currency,
-      });
-
-      return reply.status(201).send(result);
-    },
-  );
-
-  app.post<{ Body: { providerTxId: string; signature: string } }>(
-    "/providers/payment/verify-deposit",
-    async (req, reply) => {
-      const parsed = z.object({ providerTxId: z.string(), signature: z.string() }).safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: { code: "VALIDATION", message: "Invalid request" } });
-      }
-
-      const provider = await getPaymentProvider(db, req.tenant!.tenantId);
-      const result = await provider.verifyDeposit(parsed.data);
-
-      if (!result.valid) {
-        return reply.status(422).send({ error: { code: "VERIFICATION_FAILED", message: "Deposit verification failed" } });
-      }
-
-      // In production, this would credit the user's wallet via the ledger.
-      // For now, just return success.
-      return reply.send({ verified: true, amount: result.amount.toString() });
-    },
-  );
-
-  app.post<{ Body: { amount: string; accountDetails: Record<string, unknown>; provider?: string } }>(
-    "/providers/payment/withdraw",
-    async (req, reply) => {
-      const parsed = z.object({
-        amount: z.coerce.bigint().min(1n),
-        accountDetails: z.record(z.unknown()),
-        provider: z.string().optional(),
-      }).safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: { code: "VALIDATION", message: "Invalid request" } });
-      }
-
-      const provider = await getPaymentProvider(db, req.tenant!.tenantId, parsed.data.provider);
-      const result = await provider.createWithdrawal({
-        tenantId: req.tenant!.tenantId,
-        userId: req.userId!,
-        amount: parsed.data.amount,
-        currency: "INR",
-        accountDetails: parsed.data.accountDetails,
-      });
-
-      return reply.status(201).send(result);
-    },
-  );
-
-  app.post<{ Body: { docType: string; docNumber: string } }>(
-    "/providers/kyc/start",
-    async (req, reply) => {
-      const parsed = z.object({ docType: z.string(), docNumber: z.string() }).safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: { code: "VALIDATION", message: "Invalid request" } });
-      }
-
-      const provider = await getKycProvider(db, req.tenant!.tenantId);
-      const result = await provider.startKyc({
-        tenantId: req.tenant!.tenantId,
-        userId: req.userId!,
-        docType: parsed.data.docType,
-        docNumber: parsed.data.docNumber,
-      });
-
-      return reply.status(201).send(result);
-    },
-  );
-
-  app.get<{ Params: { verificationId: string } }>(
-    "/providers/kyc/status/:verificationId",
-    async (req, reply) => {
-      const provider = await getKycProvider(db, req.tenant!.tenantId);
-      const result = await provider.checkKycStatus({ verificationId: req.params.verificationId });
-      return reply.send(result);
-    },
-  );
-
-  app.get("/providers/game/games", async (req, reply) => {
-    const provider = await getGameProvider(db, req.tenant!.tenantId);
-    const games = await provider.getGames({ tenantId: req.tenant!.tenantId });
-    return reply.send({ games });
-  });
-
-  app.post<{ Body: { gameId: string } }>(
-    "/providers/game/session",
-    async (req, reply) => {
-      const parsed = z.object({ gameId: z.string() }).safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: { code: "VALIDATION", message: "Invalid gameId" } });
-      }
-
-      const provider = await getGameProvider(db, req.tenant!.tenantId);
-      // In production, fetch the user's wallet balance.
-      const wallet = await db.wallet.findFirst({
-        where: { tenantId: req.tenant!.tenantId, userId: req.userId! },
-      });
-      const balance = wallet?.balance ?? 0n;
-
-      const result = await provider.startSession({
-        tenantId: req.tenant!.tenantId,
-        userId: req.userId!,
-        gameId: parsed.data.gameId,
-        balance,
-        currency: "INR",
-      });
-
-      return reply.status(201).send(result);
-    },
-  );
-
-  app.get<{ Params: { sessionToken: string } }>(
-    "/providers/game/result/:sessionToken",
-    async (req, reply) => {
-      const provider = await getGameProvider(db, req.tenant!.tenantId);
-      const result = await provider.getSessionResult({ sessionToken: req.params.sessionToken });
-      return reply.send(result);
     },
   );
 }

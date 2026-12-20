@@ -1,0 +1,22 @@
+{
+  "name": "@betx/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "betx-provider": "./dist/provider-cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@betx/db": "*",
+    "@prisma/client": "^6",
+    "commander": "^12"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "@types/node": "^22"
+  }
+}
