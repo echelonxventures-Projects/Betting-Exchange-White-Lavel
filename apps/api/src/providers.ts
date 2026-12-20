@@ -1,17 +1,24 @@
 import type { PrismaClient } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 
 /**
- * Provider abstraction layer for Payment, KYC and Game providers.
+ * Unified provider registry — infinite extensibility.
  *
- * Each tenant can configure one or more external providers. This module
- * defines the provider interfaces and provides sandbox (mock) adapters
- * for local development and testing.
+ * A provider CATEGORY (type) is a free-form string: "PAYMENT", "KYC", "GAME",
+ * "SMS", "IDENTITY", or ANY new category an operator invents. Within each
+ * category, unlimited provider instances can be configured through the admin
+ * UI (or API) — no code change and no schema migration required.
  *
- * Production adapters would live in separate modules (or external packages)
- * and implement the same interfaces, calling real provider APIs.
+ * Each category can have a typed adapter interface (Payment/KYC/Game below).
+ * Categories without a registered adapter still work: their config is stored
+ * and usable by integrations reading the raw config (config-driven adapters).
+ *
+ * Built-in adapters are sandbox (mock) implementations for local dev and
+ * tests. Production adapters plug into the same factory: register them under
+ * a provider name and tenants pick them in the UI.
  */
 
-// ---------- Payment Provider ----------
+// ---------- Typed adapter interfaces (for the built-in categories) ----------
 
 export interface PaymentProvider {
   /** Create a deposit order (returns provider's transaction ID and redirect URL). */
@@ -38,8 +45,6 @@ export interface PaymentProvider {
   }): Promise<{ providerTxId: string; status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" }>;
 }
 
-// ---------- KYC Provider ----------
-
 export interface KycProvider {
   /** Start KYC verification for a user (returns a verification URL or session ID). */
   startKyc(params: {
@@ -54,8 +59,6 @@ export interface KycProvider {
     verificationId: string;
   }): Promise<{ status: "PENDING" | "APPROVED" | "REJECTED"; reason?: string }>;
 }
-
-// ---------- Game Provider ----------
 
 export interface GameProvider {
   /** Get available games from this provider. */
@@ -158,62 +161,220 @@ export class SandboxGameProvider implements GameProvider {
   }
 }
 
-// ---------- Provider registry ----------
+// ---------- Dynamic adapter registry ----------
 
 /**
- * Get the configured payment provider for a tenant.
- * Falls back to the sandbox provider if no config exists.
+ * Factory signature: any adapter, typed or config-driven, is created from the
+ * tenant's config row. New provider names/categories need NO schema change —
+ * they are configured through the UI and (optionally) a new factory registered
+ * here in code for real API integrations.
  */
+export type ProviderFactory<T = unknown> = (config: Record<string, unknown>) => T;
+
+/** registry[type][providerName] -> factory. Built-ins registered below. */
+const adapterRegistry = new Map<string, Map<string, ProviderFactory>>();
+
+function registerFactory(type: string, provider: string, factory: ProviderFactory): void {
+  const t = type.toUpperCase();
+  if (!adapterRegistry.has(t)) adapterRegistry.set(t, new Map());
+  adapterRegistry.get(t)!.set(provider, factory);
+}
+
+// Built-in sandbox adapters for the typed categories.
+registerFactory("PAYMENT", "sandbox", () => new SandboxPaymentProvider());
+registerFactory("KYC", "sandbox", () => new SandboxKycProvider());
+registerFactory("GAME", "sandbox", () => new SandboxGameProvider());
+
+/**
+ * Register a production adapter factory at runtime (e.g. from an integration
+ * module): registerAdapterFactory("PAYMENT", "razorpay", (cfg) => new RazorpayProvider(cfg)).
+ * After registration the provider appears in the admin UI's list of
+ * installable providers for that type — tenants configure it in the UI.
+ */
+export function registerAdapterFactory<T>(type: string, provider: string, factory: ProviderFactory<T>): void {
+  registerFactory(type, provider, factory as ProviderFactory);
+}
+
+/** List provider names that have code-level adapters, optionally per type. */
+export function listRegisteredProviders(type?: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [t, providers] of adapterRegistry) {
+    if (type && t !== type.toUpperCase()) continue;
+    out[t] = [...providers.keys()];
+  }
+  return out;
+}
+
+/** True if the provider name has a registered adapter factory. */
+export function hasAdapter(type: string, provider: string): boolean {
+  return adapterRegistry.get(type.toUpperCase())?.has(provider) ?? false;
+}
+
+// ---------- Unified config CRUD helpers ----------
+
+export interface ProviderConfigRow {
+  id: string;
+  tenantId: string;
+  type: string;
+  provider: string;
+  isActive: boolean;
+  config: Prisma.JsonValue;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** List all configured providers for a tenant, optionally filtered by type. */
+export async function listProviders(
+  db: PrismaClient,
+  tenantId: string,
+  type?: string,
+): Promise<ProviderConfigRow[]> {
+  return db.providerConfig.findMany({
+    where: {
+      tenantId,
+      ...(type ? { type: type.toUpperCase() } : {}),
+    },
+    orderBy: [{ type: "asc" }, { provider: "asc" }],
+  }) as Promise<ProviderConfigRow[]>;
+}
+
+/**
+ * Create or update a provider config (upsert on tenantId+type+provider).
+ * `type` and `provider` are free-form: any new combination is valid.
+ */
+export async function upsertProvider(
+  db: PrismaClient,
+  params: {
+    tenantId: string;
+    type: string;
+    provider: string;
+    config: Record<string, unknown>;
+    isActive: boolean;
+  },
+): Promise<{ created: boolean; row: ProviderConfigRow }> {
+  const type = params.type.toUpperCase();
+  const provider = params.provider;
+
+  const existing = await db.providerConfig.findUnique({
+    where: {
+      tenantId_type_provider: {
+        tenantId: params.tenantId,
+        type,
+        provider,
+      },
+    },
+  });
+
+  if (existing) {
+    const updated = await db.providerConfig.update({
+      where: { id: existing.id },
+      data: {
+        config: params.config as Prisma.InputJsonValue,
+        isActive: params.isActive,
+      },
+    });
+    return { created: false, row: updated as ProviderConfigRow };
+  }
+
+  const created = await db.providerConfig.create({
+    data: {
+      tenantId: params.tenantId,
+      type,
+      provider,
+      config: params.config as Prisma.InputJsonValue,
+      isActive: params.isActive,
+    },
+  });
+  return { created: true, row: created as ProviderConfigRow };
+}
+
+/** Delete a provider config by id (tenant-scoped by caller). */
+export async function deleteProvider(db: PrismaClient, id: string): Promise<boolean> {
+  const res = await db.providerConfig.deleteMany({ where: { id } });
+  return res.count > 0;
+}
+
+// ---------- Typed provider resolution ----------
+
+/**
+ * Resolve the typed adapter for a category+provider.
+ * 1. If an active config exists for (tenantId, type, provider) and the
+ *    provider has a registered factory, instantiate from its config.
+ * 2. Otherwise fall back to the first active config of that type with an
+ *    adapter, or the built-in sandbox.
+ */
+async function resolveAdapter<T>(
+  db: PrismaClient,
+  tenantId: string,
+  type: string,
+  provider: string,
+  sandbox: T,
+): Promise<T> {
+  const wanted = await db.providerConfig.findFirst({
+    where: { tenantId, type: type.toUpperCase(), provider, isActive: true },
+  });
+  if (wanted) {
+    const factory = adapterRegistry.get(type.toUpperCase())?.get(wanted.provider);
+    if (factory) return factory(wanted.config as Record<string, unknown>) as T;
+  }
+  // Fall back: first active provider of this type that has an adapter.
+  const configs = await db.providerConfig.findMany({
+    where: { tenantId, type: type.toUpperCase(), isActive: true },
+    orderBy: { createdAt: "asc" },
+  });
+  for (const c of configs) {
+    const factory = adapterRegistry.get(type.toUpperCase())?.get(c.provider);
+    if (factory) return factory(c.config as Record<string, unknown>) as T;
+  }
+  return sandbox;
+}
+
+/** Get the configured PAYMENT provider adapter for a tenant. */
 export async function getPaymentProvider(
   db: PrismaClient,
   tenantId: string,
+  provider = "sandbox",
 ): Promise<PaymentProvider> {
-  const config = await db.paymentProviderConfig.findFirst({
-    where: { tenantId, isActive: true },
-  });
-  if (!config) {
-    return new SandboxPaymentProvider();
-  }
-
-  // In production, instantiate the real provider based on config.provider.
-  // For now, all providers are sandboxed.
-  return new SandboxPaymentProvider();
+  return resolveAdapter<PaymentProvider>(db, tenantId, "PAYMENT", provider, new SandboxPaymentProvider());
 }
 
-/**
- * Get the configured KYC provider for a tenant.
- * Falls back to the sandbox provider if no config exists.
- */
+/** Get the configured KYC provider adapter for a tenant. */
 export async function getKycProvider(
   db: PrismaClient,
   tenantId: string,
+  provider = "sandbox",
 ): Promise<KycProvider> {
-  const config = await db.kycProviderConfig.findFirst({
-    where: { tenantId, isActive: true },
-  });
-  if (!config) {
-    return new SandboxKycProvider();
-  }
-
-  // In production, instantiate the real provider based on config.provider.
-  return new SandboxKycProvider();
+  return resolveAdapter<KycProvider>(db, tenantId, "KYC", provider, new SandboxKycProvider());
 }
 
-/**
- * Get the configured game provider for a tenant.
- * Falls back to the sandbox provider if no config exists.
- */
+/** Get the configured GAME provider adapter for a tenant. */
 export async function getGameProvider(
   db: PrismaClient,
   tenantId: string,
+  provider = "sandbox",
 ): Promise<GameProvider> {
-  const config = await db.gameProviderConfig.findFirst({
-    where: { tenantId, isActive: true },
-  });
-  if (!config) {
-    return new SandboxGameProvider();
-  }
+  return resolveAdapter<GameProvider>(db, tenantId, "GAME", provider, new SandboxGameProvider());
+}
 
-  // In production, instantiate the real provider based on config.provider.
-  return new SandboxGameProvider();
+/**
+ * Read the raw config of any provider (typed or config-driven) — lets
+ * integrations for categories without a code adapter (SMS, IDENTITY, …)
+ * work purely from UI configuration.
+ */
+export async function getProviderConfig(
+  db: PrismaClient,
+  tenantId: string,
+  type: string,
+  provider?: string,
+): Promise<Record<string, unknown> | null> {
+  const row = await db.providerConfig.findFirst({
+    where: {
+      tenantId,
+      type: type.toUpperCase(),
+      isActive: true,
+      ...(provider ? { provider } : {}),
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  return (row?.config as Record<string, unknown>) ?? null;
 }

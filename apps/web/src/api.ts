@@ -106,6 +106,23 @@ export interface RgLimits {
   selfExcludedPermanently: boolean;
 }
 
+export interface ProviderConfigRow {
+  id: string;
+  tenantId: string;
+  type: string;
+  provider: string;
+  isActive: boolean;
+  config: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  hasAdapter?: boolean;
+}
+
+export interface ProviderTypesResponse {
+  types: Array<{ type: string; count: number }>;
+  registeredAdapters: Record<string, string[]>;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = localStorage.getItem("betx_token");
   const headers: Record<string, string> = {
@@ -178,4 +195,14 @@ export const api = {
   rgLimits: () => request<RgLimits>("/rg/limits"),
   updateRgLimits: (input: { realityCheckMinutes?: number; coolOffUntil?: string }) =>
     request<RgLimits>("/rg/limits", { method: "PUT", body: JSON.stringify(input) }),
+  // ---- Providers (unlimited types & providers, configurable through UI) ----
+  providerTypes: () => request<ProviderTypesResponse>("/admin/provider-types"),
+  providers: (type?: string) =>
+    request<{ items: ProviderConfigRow[] }>(`/admin/providers${type ? `?type=${encodeURIComponent(type)}` : ""}`),
+  providerDetail: (id: string) => request<ProviderConfigRow>(`/admin/providers/${id}`),
+  configureProvider: (input: { type: string; provider: string; config: Record<string, unknown>; isActive: boolean }) =>
+    request<ProviderConfigRow>("/admin/providers", { method: "POST", body: JSON.stringify(input) }),
+  updateProvider: (id: string, input: { config?: Record<string, unknown>; isActive?: boolean }) =>
+    request<ProviderConfigRow>(`/admin/providers/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+  deleteProvider: (id: string) => request<void>(`/admin/providers/${id}`, { method: "DELETE" }),
 };

@@ -39,9 +39,7 @@ model Tenant {
   sessions              Session[]
   auditLogs             AuditLog[]
   tenantDomains         TenantDomain[]
-  paymentProviderConfigs PaymentProviderConfig[]
-  kycProviderConfigs    KycProviderConfig[]
-  gameProviderConfigs   GameProviderConfig[]
+  providerConfigs       ProviderConfig[]
   kycVerifications      KycVerification[]
   amlChecks             AmlCheck[]
   paymentOrders         PaymentOrder[]
@@ -619,55 +617,27 @@ model AuditLog {
   @@index([targetType, targetId])
   @@map("audit_logs")
 }
-// ---------- Provider abstraction (Payment / KYC / Game) ----------
-// Each tenant can configure one or more external providers (payment gateway,
-// KYC checker, game feed). The provider registry tracks tenant-specific config
-// and credentials. Actual API keys live in env/secret store; the config holds
-// provider selection and non-sensitive settings.
+// ---------- Provider abstraction (infinite extensible) ----------
+// A single generic model for ALL provider types (payment gateways, KYC vendors,
+// game aggregators, identity services, SMS gateways, etc.). New types are
+// created simply by inserting a row with a new type + provider name in the UI.
+// No schema migration needed — the config Json field holds any shape.
 
-model PaymentProviderConfig {
+model ProviderConfig {
   id          String   @id @default(uuid())
   tenantId    String
-  provider    String   // "stripe", "razorpay", "paytm", "sandbox" (mock)
+  type        String   // provider CATEGORY — unlimited and free-form: "PAYMENT", "KYC", "GAME", "SMS", "ANY NEW TYPE"
+  provider    String   // provider name within the category — unlimited: "stripe", "razorpay", "sandbox", …
   isActive    Boolean  @default(true)
-  config      Json     @default("{}") // provider-specific non-secret config (currency, webhook path, etc.)
+  config      Json     @default("{}") // provider-specific config (keys, URLs, thresholds, any shape)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([tenantId, provider])
-  @@map("payment_provider_configs")
-}
-
-model KycProviderConfig {
-  id          String   @id @default(uuid())
-  tenantId    String
-  provider    String   // "hyperverge", "identitas", "sandbox" (mock)
-  isActive    Boolean  @default(true)
-  config      Json     @default("{}") // provider-specific non-secret config (doc types, thresholds, etc.)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
-  @@unique([tenantId, provider])
-  @@map("kyc_provider_configs")
-}
-
-model GameProviderConfig {
-  id          String   @id @default(uuid())
-  tenantId    String
-  provider    String   // "evolution", "pragmatic_play", "netent", "sandbox" (mock)
-  isActive    Boolean  @default(true)
-  config      Json     @default("{}") // provider-specific non-secret config (game categories, feed URL, etc.)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
-  @@unique([tenantId, provider])
-  @@map("game_provider_configs")
+  @@unique([tenantId, type, provider])
+  @@index([tenantId, type, isActive])
+  @@map("provider_configs")
 }
 
 // ---------- KYC & AML (Layer 13) ----------

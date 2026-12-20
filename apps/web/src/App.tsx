@@ -6,6 +6,7 @@ import { MarketPage } from "./pages/Market";
 import { WalletPage } from "./pages/Wallet";
 import { RgPage } from "./pages/Rg";
 import { AdminPage } from "./pages/Admin";
+import { ProvidersPage } from "./pages/Providers";
 import "./App.css";
 
 function Shell() {
@@ -27,6 +28,7 @@ function Shell() {
               <Link to="/wallet">Wallet</Link>
               <Link to="/rg">Responsible play</Link>
               {(user.role === "ADMIN" || user.role === "MODERATOR") && <Link to="/admin">Admin</Link>}
+              {user.role === "ADMIN" && <Link to="/providers">Providers</Link>}
             </>
           )}
         </nav>
@@ -62,6 +64,10 @@ function Shell() {
           <Route
             path="/admin"
             element={user && (user.role === "ADMIN" || user.role === "MODERATOR") ? <AdminPage /> : <Navigate to="/" />}
+          />
+          <Route
+            path="/providers"
+            element={user && user.role === "ADMIN" ? <ProvidersPage /> : <Navigate to="/" />}
           />
           <Route path="*" element={<Navigate to={user ? "/events" : "/login"} />} />
         </Routes>

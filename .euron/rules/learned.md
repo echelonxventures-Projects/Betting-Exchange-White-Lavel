@@ -3,8 +3,8 @@
 
 # Learned in this project
 
+- Tests: `export DATABASE_URL="postgresql://betx:betx_dev@localhost:5432/betx_test?schema=public" && npm test 2>&1 | grep -E "(✔|…` works here (passed 4x, last 2026-12-20). Use it to verify changes.
 - Tests: `cd /Users/bipin/Desktop/betting-exchange-white-label && npm test 2>&1` works here (passed 3x, last 2026-12-19). Use it to verify changes.
-- Tests: `export DATABASE_URL="postgresql://betx:betx_dev@localhost:5432/betx_test?schema=public" && npm test 2>&1 | grep -E "(✔|…` works here (passed 3x, last 2026-12-19). Use it to verify changes.
 - Lint / type check: `cd /Users/bipin/Desktop/Projects/matka && timeout 90 pnpm typecheck 2>&1 | tail -20; echo "exit=$?"` works here (passed 1x, last 2026-12-19). Use it to verify changes.
 - Lint / type check: `cd /Users/bipin/Desktop/betting-exchange-white-label && (cd apps/api && npx tsc -p tsconfig.json --noEmit) && cd apps/a…` works here (passed 1x, last 2026-12-19). Use it to verify changes.
 - Build: `npm run build 2>&1 | tail -10` works here (passed 3x, last 2026-12-19). Use it to verify changes.

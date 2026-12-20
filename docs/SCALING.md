@@ -34,6 +34,12 @@ All high-traffic tables have tenant-scoped composite indexes to avoid full-table
 - `responsible_gaming_profiles`: `@@index([userId])` — player limits
 - `rg_events`: `@@index([userId, createdAt])` — audit trail
 
+### Providers (unlimited, config-driven)
+- `provider_configs`: `@@unique([tenantId, type, provider])` — one config per provider per category
+- `provider_configs`: `@@index([tenantId, type, isActive])` — provider resolution per category
+- `type` and `provider` are free-form TEXT: new provider categories and providers are
+  created at runtime through the admin UI — no enum, no migration, no redeploy.
+
 ---
 
 ## 2. Pagination

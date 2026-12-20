@@ -16,9 +16,12 @@
 | Sportsbook & exchange | Events, markets, order book, matching engine (price-time priority, BigInt minor-unit money, liability reservation) |
 | Web app | Vite + React 19 — login, events, market order book with bet slip, wallet, RG limits, admin RG dashboard |
 | Responsible gaming | Player/admin limit endpoints; deposit-limit and wager-limit enforcement at the wallet and exchange; cool-off and self-exclusion checks |
+| KYC/AML + payments + casino | Verification workflow with AML checks, payment orders with gateway callbacks, game catalog and session lifecycle |
+| Providers (unlimited) | Single unified provider registry: add unlimited provider **types** (PAYMENT, KYC, GAME, SMS — or any new category) and unlimited providers within each type, entirely through the UI (web Admin → Providers). Config-only providers need no code; typed adapters (sandbox built-ins) plug in via `registerAdapterFactory`. |
+| Mobile app | Expo + React Navigation (login, wallet, events, casino) |
 | Infra | Dockerfiles (API + web/nginx), docker-compose (db + api + web), GitHub Actions CI |
 
-Gated pending licensing/provider decisions: KYC/AML, real-money payment gateways, casino/games. Mobile wrappers deferred.
+Real provider integrations (Stripe/Razorpay, HyperVerge/Identitas, Evolution/Pragmatic) plug into the same registry — configure them per tenant in the UI.
 
 ---
 
